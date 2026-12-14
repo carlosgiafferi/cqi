@@ -22,6 +22,13 @@ header h1 small{font-weight:400;opacity:.65;margin-left:8px;font-size:13px}
 #conexao.on .dot{background:#42c27a} #conexao.err .dot{background:#ff6b5b}
 header button{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25)}
 header button:hover{background:rgba(255,255,255,.2)}
+.upsel{display:flex;align-items:center;gap:6px;font-size:12.5px}
+.upsel .rot{opacity:.7;margin-right:2px}
+.upsel button{padding:5px 11px;border-radius:16px;font-size:12.5px}
+.upsel button.on{background:#fff;color:#13232f;border-color:#fff;font-weight:600}
+.upsel button.on::before{content:'✓ '}
+.upNome{font-weight:400;color:var(--muted);font-size:13px}
+@media print{.upImp{display:block!important}}
 nav{background:#fff;border-bottom:1px solid var(--line);display:flex;gap:2px;padding:0 14px;overflow-x:auto;position:sticky;top:0;z-index:5}
 nav button{border:0;background:none;padding:12px 14px;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;border-radius:0;white-space:nowrap}
 nav button.ativo{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
@@ -104,7 +111,8 @@ ol.passos li{margin-bottom:6px}
 </head>
 <body>
 <header>
-  <h1>CQI · Controle Interno de Qualidade <small>Levey-Jennings · Regras de Westgard</small></h1>
+  <h1>CQI · Controle Interno de Qualidade</h1>
+  <div id="upSel" class="upsel" role="radiogroup" aria-label="Unidade produtiva"></div>
   <div id="conexao"><span class="dot"></span><span id="conexaoTxt">Sem conexão</span></div>
   <button id="btnRecarregar" title="Ler novamente a base (traz lançamentos de outras estações)">↻ Atualizar</button>
 </header>
@@ -130,7 +138,7 @@ ol.passos li{margin-bottom:6px}
   </div>
   <div class="kpis" id="pKpis"></div>
   <div class="card">
-    <h2>Situação por analito e nível</h2>
+    <h2>Situação por analito e nível <span class="upNome"></span></h2>
     <div class="tab-wrap"><table id="pTab"></table></div>
     <p class="muted peq">Média, DP e CV calculados com os pontos do mês (excluídos não entram). Viés = (média obtida − média alvo) / média alvo. Clique na linha para abrir o gráfico.</p>
   </div>
@@ -139,7 +147,7 @@ ol.passos li{margin-bottom:6px}
 <!-- ============ LANÇAMENTO ============ -->
 <section id="sec-lancar">
   <div class="card">
-    <h2>Lançamento diário dos controles</h2>
+    <h2>Lançamento diário dos controles <span class="upNome"></span></h2>
     <div class="linha">
       <label class="f">Equipamento<select id="lEquip"></select></label>
       <label class="f">Data<input type="date" id="lData"></label>
@@ -186,7 +194,7 @@ ol.passos li{margin-bottom:6px}
 <!-- ============ PENDÊNCIAS ============ -->
 <section id="sec-pend">
   <div class="card">
-    <h2>Corridas rejeitadas sem ação corretiva registrada</h2>
+    <h2>Corridas rejeitadas sem ação corretiva registrada <span class="upNome"></span></h2>
     <div class="tab-wrap"><table id="penTab"></table></div>
   </div>
 </section>
@@ -194,7 +202,7 @@ ol.passos li{margin-bottom:6px}
 <!-- ============ CONFIG ============ -->
 <section id="sec-config">
   <div class="card">
-    <h2>Regras de Westgard gerais</h2>
+    <h2>Regras de Westgard gerais <span class="upNome"></span></h2>
     <p class="muted peq" style="margin-top:-6px">Valem para todos os analitos que não têm regras próprias. Para personalizar um analito, use o botão da coluna <b>Regras</b> na tabela abaixo. Toda alteração fica registrada no histórico, com data de vigência: os pontos anteriores continuam avaliados pelas regras da época.</p>
     <div class="linha" id="cRegras"></div>
     <div class="linha" style="margin-top:12px">
@@ -207,7 +215,7 @@ ol.passos li{margin-bottom:6px}
     <p class="muted peq">Regras entre níveis (2-2s e R-4s) consideram os pontos da mesma corrida (equipamento + data + nº da corrida). As demais olham a sequência do mesmo nível e lote.</p>
   </div>
   <div class="card">
-    <h2>Analitos, níveis e valores-alvo</h2>
+    <h2>Analitos, níveis e valores-alvo <span class="upNome"></span></h2>
     <div class="linha" style="margin-bottom:10px">
       <label class="f">Equipamento<select id="cEquip"></select></label>
       <label class="f">Buscar<input type="text" id="cBusca" placeholder="código ou nome"></label>
@@ -309,8 +317,8 @@ function baixar(nome, texto, tipo = 'text/plain') {
    Formato dos arquivos .txt (texto tabulado)
    ===================================================================== */
 const CFG_FILE = 'cqi_config.txt', REGRAS_FILE = 'cqi_regras.txt', RES_PREFIX = 'cqi_resultados_';
-const CFG_COLS = ['setor','equipamento','codigo','analito','unidade','nivel','lote','validade','media','dp','cvmax','alvo_fab','lim_fab','ativo','regras'];
-const RES_COLS = ['tipo','id','registrado_em','data','hora','corrida','setor','equipamento','codigo','nivel','lote','valor','media','dp','operador','status','regras','observacao','conta'];
+const CFG_COLS = ['setor','equipamento','codigo','analito','unidade','nivel','lote','validade','media','dp','cvmax','alvo_fab','lim_fab','ativo','regras','up'];
+const RES_COLS = ['tipo','id','registrado_em','data','hora','corrida','setor','equipamento','codigo','nivel','lote','valor','media','dp','operador','status','regras','observacao','conta','up'];
 function lerTSV(texto, cols) {
   const linhas = String(texto || '').replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
   if (!linhas.length) return [];
@@ -321,7 +329,8 @@ function lerTSV(texto, cols) {
   for (let i = ini; i < linhas.length; i++) {
     const v = linhas[i].split('\t');
     if (v[0] === cols[0] && v[1] === cols[1]) continue;   // cabeçalho repetido
-    const o = {}; hdr.forEach((h, j) => o[h] = v[j] ?? ''); out.push(o);
+    const h2 = (v.length > hdr.length && cols.length >= v.length) ? cols : hdr;   // colunas novas são sempre acrescentadas no fim
+    const o = {}; h2.forEach((h, j) => o[h] = v[j] ?? ''); out.push(o);
   }
   return out;
 }
@@ -336,6 +345,19 @@ const S = {
   set: Object.assign({modo: 'local', gasUrl: '', gasChave: '', estacao: '', meses: 12, operador: ''}, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')),
   backend: null, config: [], regras: null, registros: [], pontos: [], porId: new Map(), usuario: '', pronto: false
 };
+/* Unidades produtivas. Registros antigos, sem unidade, pertencem ao HUB. */
+const UNIDADES = [['HUB', 'Hospital Unimed Bauru'], ['BP', 'Beneficência Portuguesa']];
+const UP_PADRAO = 'HUB';
+const nomeUP = c => { const u = UNIDADES.find(x => x[0] === c); return u ? `${u[0]} – ${u[1]}` : c; };
+const UP = () => S.set.unidade || '';
+function aplicarUP() {   // monta as visões da unidade selecionada; tudo o mais do programa trabalha só nelas
+  S.config = (S.configTodos || []).filter(c => c.up === UP());
+  S.pontos = (S.pontosTodos || []).filter(p => p.up === UP());
+  prepararHistorico();
+  avaliar(S.pontos); atualizarBadge();
+}
+function addCfg(c) { c.up = UP(); S.configTodos.push(c); S.config.push(c); return c; }
+function delCfg(c) { S.configTodos = S.configTodos.filter(x => x !== c); S.config = S.config.filter(x => x !== c); }
 const salvarSettings = () => localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.set));
 const DENTRO_APPS_SCRIPT = typeof google !== 'undefined' && google.script && google.script.run;
 
@@ -544,7 +566,8 @@ async function carregar() {
   try {
     await S.backend.ping();
     const cfgTxt = await S.backend.ler(CFG_FILE);
-    S.config = lerTSV(cfgTxt, CFG_COLS).map(normCfg);
+    S.configTodos = lerTSV(cfgTxt, CFG_COLS).map(normCfg);
+    S.config = S.configTodos.filter(c => c.up === UP());
     const rTxt = await S.backend.ler(REGRAS_FILE);
     S.regras = {...REGRAS_PADRAO};
     if (rTxt) for (const l of rTxt.split(/\r?\n/)) { const [k, v] = l.split('\t'); if (k && v != null && k in REGRAS_PADRAO) S.regras[k] = k === 'nx' ? (+v || 10) : v.trim(); }
@@ -567,7 +590,7 @@ async function carregar() {
     S.pronto = true;
     atualizarConexao();
   } catch (e) {
-    S.pronto = false; S.config = []; S.registros = []; S.pontos = []; S.porId = new Map(); S.regras = {...REGRAS_PADRAO}; S.regrasBase = {...REGRAS_PADRAO}; S.histRegras = []; prepararHistorico();
+    S.pronto = false; S.config = []; S.configTodos = []; S.pontosTodos = []; S.registros = []; S.pontos = []; S.porId = new Map(); S.regras = {...REGRAS_PADRAO}; S.regrasBase = {...REGRAS_PADRAO}; S.histRegras = []; prepararHistorico();
     if (e.message === 'PERMISSAO') setConexao('err', 'Pasta precisa ser reautorizada (aba Armazenamento)');
     else if (e.message === 'LOGIN') setConexao('err', 'Entre com a conta Microsoft (aba Armazenamento)');
     else setConexao('err', 'Erro: ' + e.message);
@@ -578,10 +601,10 @@ async function carregar() {
   renderTudo();
 }
 function normCfg(c) {
-  return {...c, media: num(c.media), dp: num(c.dp), cvmax: num(c.cvmax), alvo_fab: num(c.alvo_fab), lim_fab: num(c.lim_fab), ativo: c.ativo !== '0' && c.ativo !== 'false'};
+  return {...c, media: num(c.media), dp: num(c.dp), cvmax: num(c.cvmax), alvo_fab: num(c.alvo_fab), lim_fab: num(c.lim_fab), ativo: c.ativo !== '0' && c.ativo !== 'false', up: c.up || UP_PADRAO};
 }
 function cfgParaTexto() {
-  return CFG_COLS.join('\t') + '\n' + S.config.map(c => linhaTSV({...c,
+  return CFG_COLS.join('\t') + '\n' + S.configTodos.map(c => linhaTSV({...c,
     media: numTxt(c.media), dp: numTxt(c.dp), cvmax: numTxt(c.cvmax), alvo_fab: numTxt(c.alvo_fab), lim_fab: numTxt(c.lim_fab), ativo: c.ativo ? '1' : '0'}, CFG_COLS)).join('\n') + '\n';
 }
 async function salvarConfig() { await S.backend.gravar(CFG_FILE, cfgParaTexto()); }
@@ -595,7 +618,7 @@ async function anexarRegistros(regs) {
   atualizarConexao();
 }
 function atualizarConexao() {
-  setConexao('on', `${S.backend.nome}${(S.set.modo === 'gas' || S.set.modo === 'onedrive') && S.usuario ? ' · ' + S.usuario : ''} · ${S.pontos.length.toLocaleString('pt-BR')} resultados`);
+  setConexao('on', `${S.backend.nome}${(S.set.modo === 'gas' || S.set.modo === 'onedrive') && S.usuario ? ' · ' + S.usuario : ''} · ${S.pontos.length.toLocaleString('pt-BR')} resultados no ${UP()}`);
 }
 
 /* =====================================================================
@@ -607,14 +630,15 @@ function cfgDe(p) { return S.config.find(c => c.equipamento === p.equipamento &&
 function montarPontos() {
   const regs = [...S.registros].sort((a, b) => String(a.registrado_em).localeCompare(String(b.registrado_em)));
   const m = new Map();
-  for (const r of regs) if (r.tipo === 'R') m.set(r.id, {...r, status_gravado: r.status, valor: num(r.valor), media: num(r.media), dp: num(r.dp), acoes: [], excluido: false, motivoExcl: ''});
+  for (const r of regs) if (r.tipo === 'R') m.set(r.id, {...r, up: r.up || UP_PADRAO, status_gravado: r.status, valor: num(r.valor), media: num(r.media), dp: num(r.dp), acoes: [], excluido: false, motivoExcl: ''});
   for (const r of regs) {
     const p = m.get(r.id); if (!p || r.tipo === 'R') continue;
     if (r.tipo === 'A') p.acoes.push(r);
     else if (r.tipo === 'X') { p.excluido = true; p.motivoExcl = r.observacao; p.acoes.push(r); }
     else if (r.tipo === 'I') { p.excluido = false; p.motivoExcl = ''; p.acoes.push(r); }
   }
-  S.porId = m; S.pontos = [...m.values()];
+  S.porId = m; S.pontosTodos = [...m.values()];
+  S.pontos = S.pontosTodos.filter(p => p.up === UP());
   avaliar(S.pontos);
   atualizarBadge();
 }
@@ -632,34 +656,37 @@ const serRegrasCfg = o => Object.entries(o).map(([k, v]) => k === 'nx' ? `nx=${v
    cada linha = uma versão das regras, gerais (equipamento e código "*") ou de um analito, com data de vigência.
    Vale a última versão com vigência <= data do ponto; em empate de vigência, a registrada por último. */
 const HIST_FILE = 'cqi_regras_historico.txt';
-const HIST_COLS = ['registrado_em','vigencia','equipamento','codigo','regras','usuario','observacao'];
+const HIST_COLS = ['registrado_em','vigencia','equipamento','codigo','regras','usuario','observacao','up'];
 let HIST_IDX = new Map();
+const hKey = (up, equip, cod) => up + '|' + equip + '|' + cod;   // regras gerais e por analito são separadas por unidade
 function prepararHistorico() {
-  HIST_IDX = agrupar(S.histRegras || [], h => h.equipamento + '|' + h.codigo);
+  HIST_IDX = agrupar(S.histRegras || [], h => hKey(h.up || UP_PADRAO, h.equipamento, h.codigo));
   for (const arr of HIST_IDX.values()) arr.sort((a, b) => (a.vigencia + a.registrado_em).localeCompare(b.vigencia + b.registrado_em));
   const hj = hoje();
   // regras gerais vigentes hoje
-  const g = versaoEm('*', '*', hj);
-  S.regras = {...REGRAS_PADRAO, ...(S.regrasBase || {}), ...(g ? parseRegrasCfg(g.regras) : {})};
+  const g = versaoEm(UP(), '*', '*', hj);
+  S.regras = {...baseUP(), ...(g ? parseRegrasCfg(g.regras) : {})};
   // regra vigente de cada analito fica visível na configuração
-  for (const c of S.config || []) { if (HIST_IDX.has(c.equipamento + '|' + c.codigo)) { const v = versaoEm(c.equipamento, c.codigo, hj); c.regras = v ? v.regras : ''; } }
+  for (const c of S.configTodos || []) { if (HIST_IDX.has(hKey(c.up, c.equipamento, c.codigo))) { const v = versaoEm(c.up, c.equipamento, c.codigo, hj); c.regras = v ? v.regras : ''; } }
 }
-function versaoEm(equip, cod, data) {
-  const arr = HIST_IDX.get(equip + '|' + cod); if (!arr) return null;
+// cqi_regras.txt é da versão antiga (antes das unidades): vale só para o HUB
+const baseUP = () => UP() === UP_PADRAO ? {...REGRAS_PADRAO, ...(S.regrasBase || {})} : {...REGRAS_PADRAO};
+function versaoEm(up, equip, cod, data) {
+  const arr = HIST_IDX.get(hKey(up, equip, cod)); if (!arr) return null;
   let r = null; for (const h of arr) { if (h.vigencia <= data) r = h; else break; }
   return r;
 }
 function regrasPara(equip, cod, niv, data) {
   data = data || hoje();
-  const g = versaoEm('*', '*', data);
-  const G = {...REGRAS_PADRAO, ...(S.regrasBase || {}), ...(g ? parseRegrasCfg(g.regras) : {})};
+  const g = versaoEm(UP(), '*', '*', data);
+  const G = {...baseUP(), ...(g ? parseRegrasCfg(g.regras) : {})};
   let propria;
-  if (HIST_IDX.has(equip + '|' + cod)) { const v = versaoEm(equip, cod, data); propria = v ? v.regras : ''; }
+  if (HIST_IDX.has(hKey(UP(), equip, cod))) { const v = versaoEm(UP(), equip, cod, data); propria = v ? v.regras : ''; }
   else { const c = S.config.find(x => x.equipamento === equip && x.codigo === cod && x.nivel === niv) || S.config.find(x => x.equipamento === equip && x.codigo === cod); propria = c ? c.regras : ''; }
   return {...G, ...parseRegrasCfg(propria)};
 }
 async function registrarRegras(equip, cod, regrasTxt, vigencia, usuario, obs) {
-  const h = {registrado_em: isoAgora(), vigencia, equipamento: equip, codigo: cod, regras: regrasTxt, usuario, observacao: obs};
+  const h = {registrado_em: isoAgora(), vigencia, equipamento: equip, codigo: cod, regras: regrasTxt, usuario, observacao: obs, up: UP()};
   await S.backend.anexar(HIST_FILE, HIST_COLS.join('\t'), linhaTSV(h, HIST_COLS) + '\n');
   S.histRegras.push(h); prepararHistorico();
   avaliar(S.pontos); atualizarBadge();
@@ -874,7 +901,7 @@ function lerGrade() {
       const v = num(inp.value); if (!inp.value.trim()) continue;
       const c = S.config.find(x => x.equipamento === eq && x.codigo === cod && x.nivel === inp.dataset.niv);
       out.push({tr, inp, invalido: !isFinite(v), obs, p: {
-        tipo: 'R', id: uid(), registrado_em: isoAgora(), data, hora, corrida, setor: c.setor, equipamento: eq, codigo: cod, nivel: c.nivel, lote: c.lote,
+        tipo: 'R', id: uid(), registrado_em: isoAgora(), up: UP(), data, hora, corrida, setor: c.setor, equipamento: eq, codigo: cod, nivel: c.nivel, lote: c.lote,
         valor: v, media: c.media, dp: c.dp, operador: $('#lOper').value.trim(), status: '', regras: '', observacao: obs, conta: conta(), acoes: [], excluido: false}});
     }
   }
@@ -974,7 +1001,7 @@ function cardImport(d) {
   const equipSug = m ? `BC-${m[1]}` : (equipamentos().find(e => /bc|mindray/i.test(e)) || 'Hematologia');
   const div = document.createElement('div'); div.className = 'card';
   const ja = new Set(S.pontos.map(p => [p.equipamento, p.codigo, p.nivel, p.data, p.hora].join('|')));
-  div.innerHTML = `<h2>${esc(d.nomeArq)}</h2>
+  div.innerHTML = `<h2>${esc(d.nomeArq)} <span class="upNome">· importar para ${esc(nomeUP(UP()))}</span></h2>
     <div class="linha" style="margin-bottom:10px">
       <label class="f">Setor<input class="iSetor" value="Hematologia"></label>
       <label class="f">Equipamento<input class="iEquip" value="${esc(equipSug)}" list="dlEquip"></label>
@@ -1018,7 +1045,7 @@ function cardImport(d) {
         const media = base === 'lab' || !alvoOk ? p.media : p.alvo;
         const dp = base === 'alvo_lim2' && isFinite(p.lim) ? p.lim / 2 : base === 'alvo_lim3' && isFinite(p.lim) ? p.lim / 3 : p.dp;
         c = {setor, equipamento: eq, codigo: p.cod, analito: p.cod, unidade: p.unid, nivel: niv, lote, validade: val, media: +media.toPrecision(6), dp: +dp.toPrecision(4), cvmax: NaN, alvo_fab: p.alvo, lim_fab: p.lim, ativo: true};
-        S.config.push(c); cfgMudou = true;
+        addCfg(c); cfgMudou = true;
       } else if (c.lote !== lote && lote) {
         if (confirm(`${p.cod} ${niv}: o lote configurado é "${c.lote}" e o arquivo é do lote "${lote}". Atualizar a configuração para o lote do arquivo (alvo e limite da bula)?`)) {
           c.lote = lote; c.validade = val; c.alvo_fab = p.alvo; c.lim_fab = p.lim; cfgMudou = true;
@@ -1032,7 +1059,7 @@ function cardImport(d) {
         const v = num(r.vals[p.j]); if (!isFinite(v)) continue;
         if (ja.has([eq, p.cod, niv, r.data, r.hora].join('|'))) { dupl++; continue; }
         const c = S.config.find(c => c.equipamento === eq && c.codigo === p.cod && c.nivel === niv);
-        regs.push({tipo: 'R', id: uid(), registrado_em: isoAgora(), data: r.data, hora: r.hora, corrida: r.hora, setor, equipamento: eq, codigo: p.cod, nivel: niv, lote: lote || c.lote,
+        regs.push({tipo: 'R', id: uid(), registrado_em: isoAgora(), up: UP(), data: r.data, hora: r.hora, corrida: r.hora, setor, equipamento: eq, codigo: p.cod, nivel: niv, lote: lote || c.lote,
           valor: v, media: c.media, dp: c.dp, operador: r.operador, status: '', regras: '', observacao: 'Importado de ' + d.nomeArq, conta: conta()});
       }
     }
@@ -1097,7 +1124,7 @@ function renderLJ() {
     const vies = (st.media - c.media) / c.media * 100;
     const nR = val.filter(p => p.status === 'REJEITADO').length, nA = val.filter(p => p.status === 'ALERTA').length;
     const card = document.createElement('div'); card.className = 'card';
-    card.innerHTML = `<h2>${esc(cod)}${c.analito && c.analito !== cod ? ' – ' + esc(c.analito) : ''} · ${esc(niv)} <span class="muted peq" style="font-weight:400">${esc(eq)} · lote ${esc(c.lote || '—')}${c.unidade ? ' · ' + esc(c.unidade) : ''}</span></h2>
+    card.innerHTML = `<h2>${esc(cod)}${c.analito && c.analito !== cod ? ' – ' + esc(c.analito) : ''} · ${esc(niv)} <span class="muted peq" style="font-weight:400">${esc(UP())} · ${esc(eq)} · lote ${esc(c.lote || '—')}${c.unidade ? ' · ' + esc(c.unidade) : ''}</span></h2>
       <div class="stats">
         <span>Alvo: <b>${fmt(c.media, d)} ± ${fmt(c.dp, d + 1)}</b></span>
         <span>Regras: <b>${esc(resumoRegras(c.regras) || 'gerais')}</b></span>
@@ -1202,9 +1229,9 @@ function desenharLJ(el, arr, cfg) {
 $('#gCsv').onclick = () => {
   const eq = $('#gEquip').value, cod = $('#gAnal').value, de = $('#gDe').value, ate = $('#gAte').value, lote = $('#gLote').value;
   const pts = S.pontos.filter(p => p.equipamento === eq && p.codigo === cod && (!lote || p.lote === lote) && p.data >= de && p.data <= ate).sort(cmpPonto);
-  const cols = ['data','hora','corrida','equipamento','codigo','nivel','lote','valor','media','dp','z','status','regras','operador','acoes'];
-  const linhas = pts.map(p => [p.data, p.hora, p.corrida, p.equipamento, p.codigo, p.nivel, p.lote, fmt(p.valor, 4), fmt(p.media, 4), fmt(p.dp, 4), fmt(p.z, 2), statusTxt(p.status), p.regras.join(' '), p.operador, p.acoes.map(a => a.observacao).join(' | ')].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';'));
-  baixar(`CQI_${cod}_${eq}_${de}_${ate}.csv`.replace(/[^\w.\-]+/g, '_'), cols.join(';') + '\n' + linhas.join('\n'), 'text/csv');
+  const cols = ['unidade_produtiva','data','hora','corrida','equipamento','codigo','nivel','lote','valor','media','dp','z','status','regras','operador','acoes'];
+  const linhas = pts.map(p => [p.up, p.data, p.hora, p.corrida, p.equipamento, p.codigo, p.nivel, p.lote, fmt(p.valor, 4), fmt(p.media, 4), fmt(p.dp, 4), fmt(p.z, 2), statusTxt(p.status), p.regras.join(' '), p.operador, p.acoes.map(a => a.observacao).join(' | ')].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';'));
+  baixar(`CQI_${UP()}_${cod}_${eq}_${de}_${ate}.csv`.replace(/[^\w.\-]+/g, '_'), cols.join(';') + '\n' + linhas.join('\n'), 'text/csv');
 };
 
 /* ---- Diálogo do ponto: ação corretiva / exclusão ---- */
@@ -1280,12 +1307,11 @@ $('#cgSalvar').onclick = async () => {
   const completo = {}; Object.keys(REGRAS_PADRAO).forEach(k => completo[k] = regrasRascunho[k]);
   try {
     await registrarRegras('*', '*', serRegrasCfg(completo), vig, usu, $('#cgObs').value.trim());
-    if (vig <= hoje()) { S.regrasBase = {...S.regrasBase, ...completo}; await salvarRegras(); }   // mantém cqi_regras.txt com a versão vigente
     regrasRascunho = null; $('#cgObs').value = ''; renderConfig(); toast('Regras gerais registradas');
   } catch (err) { toast('Erro: ' + err.message, true); }
 };
 function renderHistorico() {
-  const h = [...(S.histRegras || [])].sort((a, b) => (b.registrado_em).localeCompare(a.registrado_em));
+  const h = (S.histRegras || []).filter(x => (x.up || UP_PADRAO) === UP()).sort((a, b) => (b.registrado_em).localeCompare(a.registrado_em));
   $('#cHist').innerHTML = `<thead><tr><th>Registrado em</th><th>Vigência</th><th>Equipamento</th><th>Analito</th><th>Regras</th><th>Responsável</th><th>Motivo</th></tr></thead><tbody>
     ${h.map(x => `<tr><td>${esc(x.registrado_em.replace('T', ' ').slice(0, 16))}</td><td>${brData(x.vigencia)}</td><td>${x.equipamento === '*' ? '<i>Todos</i>' : esc(x.equipamento)}</td><td>${x.codigo === '*' ? '<i>Regras gerais</i>' : '<b>' + esc(x.codigo) + '</b>'}</td>
       <td class="peq">${esc(x.codigo === '*' ? resumoRegrasCompleto(parseRegrasCfg(x.regras)) : (resumoRegras(x.regras) || 'volta às gerais'))}</td><td>${esc(x.usuario)}</td><td class="peq">${esc(x.observacao)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nenhuma alteração registrada ainda.</td></tr>'}</tbody>`;
@@ -1317,7 +1343,7 @@ $('#cTab').addEventListener('click', e => {
   if (!e.target.matches('[data-del]')) return;
   const i = +e.target.closest('tr').dataset.i, c = S.config[i];
   if (S.pontos.some(p => p.equipamento === c.equipamento && p.codigo === c.codigo && p.nivel === c.nivel)) { if (!confirm('Este analito tem resultados. Recomenda-se apenas desmarcar "Ativo". Remover mesmo assim?')) return; }
-  S.config.splice(i, 1); renderCfgTab(); $('#cSalvar').textContent = 'Salvar configuração *';
+  delCfg(c); renderCfgTab(); $('#cSalvar').textContent = 'Salvar configuração *';
 });
 $('#cTab').addEventListener('click', e => {
   const b = e.target.closest('[data-regras]'); if (!b) return;
@@ -1347,7 +1373,7 @@ function abrirRegrasAnalito(c) {
       <label class="f" style="flex:1;min-width:200px">Motivo<input id="rObs" placeholder="ex.: Sigma 6,2 em nov/2026"></label>
     </div>
     <p class="muted peq" style="margin-top:10px">Referência (Westgard): Sigma = (ETa% − |viés%|) ÷ CV%. Quanto maior o Sigma, menos regras são necessárias e menor a falsa rejeição.</p>
-    ${(() => { const hs = (HIST_IDX.get(c.equipamento + '|' + c.codigo) || []).slice().reverse();
+    ${(() => { const hs = (HIST_IDX.get(hKey(UP(), c.equipamento, c.codigo)) || []).slice().reverse();
       return hs.length ? `<h3 style="margin-top:12px">Histórico deste analito</h3><ul class="peq">${hs.map(x => `<li><b>${brData(x.vigencia)}</b> — ${esc(resumoRegras(x.regras) || 'regras gerais')} <span class="muted">(${esc(x.usuario)}, registrado ${esc(x.registrado_em.replace('T', ' ').slice(0, 16))}${x.observacao ? ' · ' + esc(x.observacao) : ''})</span></li>`).join('')}</ul>` : ''; })()}`;
   $('#rPreset').onchange = e => {
     const p = PRESETS_REGRAS[e.target.value]; if (!p) return;
@@ -1362,7 +1388,7 @@ function abrirRegrasAnalito(c) {
     const vig = $('#rVig').value, usu = $('#rUsu').value.trim();
     if (!vig || !usu) return toast('Informe vigência e responsável', true);
     // primeira alteração de um analito que já tinha regra só na configuração: registra a regra anterior como ponto de partida
-    if (!HIST_IDX.has(c.equipamento + '|' + c.codigo) && c.regras)
+    if (!HIST_IDX.has(hKey(UP(), c.equipamento, c.codigo)) && c.regras)
       await registrarRegras(c.equipamento, c.codigo, c.regras, '0000-01-01', usu, 'Regra anterior ao histórico');
     try {
       await registrarRegras(c.equipamento, c.codigo, serRegrasCfg(o), vig, usu, $('#rObs').value.trim());
@@ -1371,13 +1397,13 @@ function abrirRegrasAnalito(c) {
   };
   $('#dlg').showModal();
 }
-$('#cNovo').onclick = () => { S.config.push({setor: '', equipamento: $('#cEquip').value || '', codigo: '', analito: '', unidade: '', nivel: '', lote: '', validade: '', media: NaN, dp: NaN, cvmax: NaN, alvo_fab: NaN, lim_fab: NaN, ativo: true}); $('#cBusca').value = ''; renderCfgTab(); const ws = $('#cTab').parentNode; ws.scrollTop = ws.scrollHeight; };
+$('#cNovo').onclick = () => { addCfg({setor: '', equipamento: $('#cEquip').value || '', codigo: '', analito: '', unidade: '', nivel: '', lote: '', validade: '', media: NaN, dp: NaN, cvmax: NaN, alvo_fab: NaN, lim_fab: NaN, ativo: true}); $('#cBusca').value = ''; renderCfgTab(); const ws = $('#cTab').parentNode; ws.scrollTop = ws.scrollHeight; };
 $('#cPadrao').onclick = () => {
   const eq = prompt('Nome do equipamento de bioquímica para os 30 analitos:', 'Bioquímica'); if (!eq) return;
   let add = 0;
   for (const [cod, nome, niv, media, dp, cv, un] of SEED.cfg) {
     if (S.config.some(c => c.equipamento === eq && c.codigo === cod && c.nivel === niv)) continue;
-    S.config.push({setor: 'Bioquímica', equipamento: eq, codigo: cod, analito: nome, unidade: un, nivel: niv, lote: '', validade: '', media, dp, cvmax: cv, alvo_fab: NaN, lim_fab: NaN, ativo: true}); add++;
+    addCfg({setor: 'Bioquímica', equipamento: eq, codigo: cod, analito: nome, unidade: un, nivel: niv, lote: '', validade: '', media, dp, cvmax: cv, alvo_fab: NaN, lim_fab: NaN, ativo: true}); add++;
   }
   toast(`${add} linhas adicionadas — confira lote e validade e clique em Salvar`);
   preencherSelects(); $('#cEquip').value = eq; renderCfgTab(); $('#cSalvar').textContent = 'Salvar configuração *';
@@ -1471,14 +1497,14 @@ async function carregarExemplo() {
   const eq = 'Bioquímica (exemplo)';
   for (const [cod, nome, niv, media, dp, cv, un] of SEED.cfg)
     if (!S.config.some(c => c.equipamento === eq && c.codigo === cod && c.nivel === niv))
-      S.config.push({setor: 'Bioquímica', equipamento: eq, codigo: cod, analito: nome, unidade: un, nivel: niv, lote: 'EXEMPLO', validade: '2027-06-30', media, dp, cvmax: cv, alvo_fab: NaN, lim_fab: NaN, ativo: true});
+      addCfg({setor: 'Bioquímica', equipamento: eq, codigo: cod, analito: nome, unidade: un, nivel: niv, lote: 'EXEMPLO', validade: '2027-06-30', media, dp, cvmax: cv, alvo_fab: NaN, lim_fab: NaN, ativo: true});
   await salvarConfig();
   const regs = [];
   for (const [cod, niveis] of Object.entries(SEED.seed)) {
     const nomesNiv = SEED.cfg.filter(x => x[0] === cod).map(x => x[2]);
     niveis.forEach((vals, k) => {
       const c = S.config.find(c => c.equipamento === eq && c.codigo === cod && c.nivel === nomesNiv[k]);
-      vals.forEach((v, i) => regs.push({tipo: 'R', id: uid(), registrado_em: `2026-10-${pad(i + 1)}T11:00:00.000Z`, data: `2026-10-${pad(i + 1)}`, hora: '08:00', corrida: '1', setor: 'Bioquímica', equipamento: eq, codigo: cod, nivel: c.nivel, lote: c.lote, valor: v, media: c.media, dp: c.dp, operador: 'Exemplo', observacao: '', conta: 'navegador', acoes: [], excluido: false}));
+      vals.forEach((v, i) => regs.push({tipo: 'R', id: uid(), up: UP(), registrado_em: `2026-10-${pad(i + 1)}T11:00:00.000Z`, data: `2026-10-${pad(i + 1)}`, hora: '08:00', corrida: '1', setor: 'Bioquímica', equipamento: eq, codigo: cod, nivel: c.nivel, lote: c.lote, valor: v, media: c.media, dp: c.dp, operador: 'Exemplo', observacao: '', conta: 'navegador', acoes: [], excluido: false}));
     });
   }
   avaliar(regs);
@@ -1490,10 +1516,41 @@ async function carregarExemplo() {
 /* =====================================================================
    Início
    ===================================================================== */
+function renderUP() {
+  $('#upSel').innerHTML = '<span class="rot">Unidade produtiva:</span>' + UNIDADES.map(([c, n]) =>
+    `<button data-up="${c}" role="radio" aria-checked="${UP() === c}" class="${UP() === c ? 'on' : ''}" title="${esc(n)}">${c} · ${esc(n)}</button>`).join('');
+  $$('.upNome').forEach(e => e.textContent = UP() ? '· ' + nomeUP(UP()) : '');
+  document.title = `CQI ${UP() ? '· ' + UP() + ' ' : ''}– Controle Interno de Qualidade`;
+}
+function trocarUP(c) {
+  if (c === UP()) return;
+  if (abaAtual === 'lancar' && $$('#lGrade input.val').some(i => i.value.trim()) && !confirm('Há valores digitados e não salvos no lançamento. Trocar de unidade mesmo assim?')) return;
+  S.set.unidade = c; salvarSettings();
+  regrasRascunho = null; $('#iCards').innerHTML = '';
+  ['#lEquip', '#gEquip', '#gAnal', '#gLote', '#cEquip', '#pEquip'].forEach(id => { $(id).innerHTML = ''; });
+  $('#lCorrida').value = '';
+  aplicarUP(); renderUP(); renderTudo();
+  if (S.pronto) atualizarConexao();
+  toast('Unidade: ' + nomeUP(c));
+}
+$('#upSel').addEventListener('click', e => { const b = e.target.closest('[data-up]'); if (b) trocarUP(b.dataset.up); });
+function escolherUPInicial() {
+  return new Promise(res => {
+    $('#dTit').textContent = 'Escolha a unidade produtiva';
+    $('#dCorpo').innerHTML = `<p>Os controles, gráficos e pendências são separados por unidade. Você pode trocar a qualquer momento no topo da página.</p>
+      <div class="linha">${UNIDADES.map(([c, n]) => `<button class="prim" data-up0="${c}" style="padding:14px 18px;font-size:15px">${c}<br><span style="font-size:12px;opacity:.85">${esc(n)}</span></button>`).join('')}</div>`;
+    $('#dRod').innerHTML = '';
+    $('#dCorpo').onclick = e => { const b = e.target.closest('[data-up0]'); if (!b) return; S.set.unidade = b.dataset.up0; salvarSettings(); $('#dCorpo').onclick = null; $('#dlg').close(); res(); };
+    $('#dlg').addEventListener('cancel', ev => ev.preventDefault(), {once: true});
+    $('#dlg').showModal();
+  });
+}
 (async function iniciar() {
   // janela de login da Microsoft (popup) volta para esta página: não inicializa o programa nela
   if (window.opener && window.opener !== window && /(code|error)=/.test(location.hash + location.search)) { document.body.innerHTML = '<p style="padding:20px">Concluindo login…</p>'; return; }
   if (DENTRO_APPS_SCRIPT) S.set.modo = 'gas';
+  if (!UNIDADES.some(u => u[0] === UP())) await escolherUPInicial();
+  renderUP();
   await carregar();
   if (!S.pronto || (!S.config.length && S.set.modo === 'local')) irPara('base'); else irPara('painel');
 })();
