@@ -194,8 +194,16 @@ ol.passos li{margin-bottom:6px}
 <!-- ============ CONFIG ============ -->
 <section id="sec-config">
   <div class="card">
-    <h2>Regras de Westgard</h2>
+    <h2>Regras de Westgard gerais</h2>
+    <p class="muted peq" style="margin-top:-6px">Valem para todos os analitos que não têm regras próprias. Para personalizar um analito, use o botão da coluna <b>Regras</b> na tabela abaixo. Toda alteração fica registrada no histórico, com data de vigência: os pontos anteriores continuam avaliados pelas regras da época.</p>
     <div class="linha" id="cRegras"></div>
+    <div class="linha" style="margin-top:12px">
+      <label class="f">Vigência a partir de<input type="date" id="cgVig"></label>
+      <label class="f">Responsável<input id="cgUsu" style="width:180px"></label>
+      <label class="f" style="flex:1;min-width:240px">Motivo da alteração<input id="cgObs" placeholder="ex.: revisão anual do Sigma"></label>
+      <button class="prim" id="cgSalvar">Salvar regras gerais</button>
+    </div>
+    <details style="margin-top:10px"><summary>Histórico de alterações de regras</summary><div class="tab-wrap" style="max-height:300px"><table id="cHist"></table></div></details>
     <p class="muted peq">Regras entre níveis (2-2s e R-4s) consideram os pontos da mesma corrida (equipamento + data + nº da corrida). As demais olham a sequência do mesmo nível e lote.</p>
   </div>
   <div class="card">
@@ -301,7 +309,7 @@ function baixar(nome, texto, tipo = 'text/plain') {
    Formato dos arquivos .txt (texto tabulado)
    ===================================================================== */
 const CFG_FILE = 'cqi_config.txt', REGRAS_FILE = 'cqi_regras.txt', RES_PREFIX = 'cqi_resultados_';
-const CFG_COLS = ['setor','equipamento','codigo','analito','unidade','nivel','lote','validade','media','dp','cvmax','alvo_fab','lim_fab','ativo'];
+const CFG_COLS = ['setor','equipamento','codigo','analito','unidade','nivel','lote','validade','media','dp','cvmax','alvo_fab','lim_fab','ativo','regras'];
 const RES_COLS = ['tipo','id','registrado_em','data','hora','corrida','setor','equipamento','codigo','nivel','lote','valor','media','dp','operador','status','regras','observacao','conta'];
 function lerTSV(texto, cols) {
   const linhas = String(texto || '').replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
@@ -540,6 +548,9 @@ async function carregar() {
     const rTxt = await S.backend.ler(REGRAS_FILE);
     S.regras = {...REGRAS_PADRAO};
     if (rTxt) for (const l of rTxt.split(/\r?\n/)) { const [k, v] = l.split('\t'); if (k && v != null && k in REGRAS_PADRAO) S.regras[k] = k === 'nx' ? (+v || 10) : v.trim(); }
+    S.regrasBase = {...S.regras};                       // arquivo antigo/atual: vale quando não há histórico
+    S.histRegras = lerTSV(await S.backend.ler(HIST_FILE), HIST_COLS);
+    prepararHistorico();
     let nomes = await S.backend.listar(RES_PREFIX);
     const meses = +S.set.meses;
     if (meses > 0) {
@@ -556,7 +567,7 @@ async function carregar() {
     S.pronto = true;
     atualizarConexao();
   } catch (e) {
-    S.pronto = false; S.config = []; S.registros = []; S.pontos = []; S.porId = new Map(); S.regras = {...REGRAS_PADRAO};
+    S.pronto = false; S.config = []; S.registros = []; S.pontos = []; S.porId = new Map(); S.regras = {...REGRAS_PADRAO}; S.regrasBase = {...REGRAS_PADRAO}; S.histRegras = []; prepararHistorico();
     if (e.message === 'PERMISSAO') setConexao('err', 'Pasta precisa ser reautorizada (aba Armazenamento)');
     else if (e.message === 'LOGIN') setConexao('err', 'Entre com a conta Microsoft (aba Armazenamento)');
     else setConexao('err', 'Erro: ' + e.message);
@@ -607,16 +618,71 @@ function montarPontos() {
   avaliar(S.pontos);
   atualizarBadge();
 }
-function modoRegra(r) { return S.regras[/^\d+x$/.test(r) ? 'Nx' : r] || 'desligada'; }
+/* Regras por analito: texto curto no cqi_config.txt, ex. "1-3s=r 2-2s=r R-4s=r 4-1s=d Nx=d" (r = rejeição, a = alerta, d = desligada).
+   Só as regras listadas substituem a regra geral; vazio = usa a regra geral. */
+const MODO_COD = {r: 'rejeitar', a: 'alertar', d: 'desligada'}, COD_MODO = {rejeitar: 'r', alertar: 'a', desligada: 'd'};
+function parseRegrasCfg(txt) {
+  const o = {};
+  String(txt || '').split(/\s+/).forEach(t => { const [k, v] = t.split('='); if (!k || v == null) return;
+    if (k === 'nx') { if (+v) o.nx = +v; } else if (k in REGRAS_PADRAO && MODO_COD[v]) o[k] = MODO_COD[v]; });
+  return o;
+}
+const serRegrasCfg = o => Object.entries(o).map(([k, v]) => k === 'nx' ? `nx=${v}` : `${k}=${COD_MODO[v]}`).join(' ');
+/* Histórico de regras (cqi_regras_historico.txt, só acréscimo):
+   cada linha = uma versão das regras, gerais (equipamento e código "*") ou de um analito, com data de vigência.
+   Vale a última versão com vigência <= data do ponto; em empate de vigência, a registrada por último. */
+const HIST_FILE = 'cqi_regras_historico.txt';
+const HIST_COLS = ['registrado_em','vigencia','equipamento','codigo','regras','usuario','observacao'];
+let HIST_IDX = new Map();
+function prepararHistorico() {
+  HIST_IDX = agrupar(S.histRegras || [], h => h.equipamento + '|' + h.codigo);
+  for (const arr of HIST_IDX.values()) arr.sort((a, b) => (a.vigencia + a.registrado_em).localeCompare(b.vigencia + b.registrado_em));
+  const hj = hoje();
+  // regras gerais vigentes hoje
+  const g = versaoEm('*', '*', hj);
+  S.regras = {...REGRAS_PADRAO, ...(S.regrasBase || {}), ...(g ? parseRegrasCfg(g.regras) : {})};
+  // regra vigente de cada analito fica visível na configuração
+  for (const c of S.config || []) { if (HIST_IDX.has(c.equipamento + '|' + c.codigo)) { const v = versaoEm(c.equipamento, c.codigo, hj); c.regras = v ? v.regras : ''; } }
+}
+function versaoEm(equip, cod, data) {
+  const arr = HIST_IDX.get(equip + '|' + cod); if (!arr) return null;
+  let r = null; for (const h of arr) { if (h.vigencia <= data) r = h; else break; }
+  return r;
+}
+function regrasPara(equip, cod, niv, data) {
+  data = data || hoje();
+  const g = versaoEm('*', '*', data);
+  const G = {...REGRAS_PADRAO, ...(S.regrasBase || {}), ...(g ? parseRegrasCfg(g.regras) : {})};
+  let propria;
+  if (HIST_IDX.has(equip + '|' + cod)) { const v = versaoEm(equip, cod, data); propria = v ? v.regras : ''; }
+  else { const c = S.config.find(x => x.equipamento === equip && x.codigo === cod && x.nivel === niv) || S.config.find(x => x.equipamento === equip && x.codigo === cod); propria = c ? c.regras : ''; }
+  return {...G, ...parseRegrasCfg(propria)};
+}
+async function registrarRegras(equip, cod, regrasTxt, vigencia, usuario, obs) {
+  const h = {registrado_em: isoAgora(), vigencia, equipamento: equip, codigo: cod, regras: regrasTxt, usuario, observacao: obs};
+  await S.backend.anexar(HIST_FILE, HIST_COLS.join('\t'), linhaTSV(h, HIST_COLS) + '\n');
+  S.histRegras.push(h); prepararHistorico();
+  avaliar(S.pontos); atualizarBadge();
+}
+function resumoRegras(txt) {
+  const o = parseRegrasCfg(txt); if (!Object.keys(o).length) return '';
+  const R = {...(S.regras || REGRAS_PADRAO), ...o};
+  const rej = Object.keys(NOMES_REGRAS).filter(k => R[k] === 'rejeitar').map(k => k === 'Nx' ? (R.nx || 10) + 'x' : k);
+  const ale = Object.keys(NOMES_REGRAS).filter(k => R[k] === 'alertar').map(k => k === 'Nx' ? (R.nx || 10) + 'x' : k);
+  return rej.join(' ') + (ale.length ? ` (alerta ${ale.join(' ')})` : '');
+}
+function modoRegra(r, R) { R = R || S.regras || REGRAS_PADRAO; return R[/^\d+x$/.test(r) ? 'Nx' : r] || 'desligada'; }
 function avaliar(pontos) {
-  const R = S.regras || REGRAS_PADRAO, on = k => R[k] && R[k] !== 'desligada';
+  const cache = new Map();
+  const regrasDe = p => { const k = p.equipamento + '|' + p.codigo + '|' + p.nivel + '|' + p.data; if (!cache.has(k)) cache.set(k, regrasPara(p.equipamento, p.codigo, p.nivel, p.data)); return cache.get(k); };
   const add = (p, r) => { if (!p.regras.includes(r)) p.regras.push(r); };
-  for (const p of pontos) { p.z = p.dp > 0 ? (p.valor - p.media) / p.dp : NaN; p.regras = []; }
+  for (const p of pontos) { p.z = p.dp > 0 ? (p.valor - p.media) / p.dp : NaN; p.regras = []; p._R = regrasDe(p); }
   const ativos = pontos.filter(p => !p.excluido && isFinite(p.z));
   // dentro do mesmo material (nível) e lote, em sequência
   for (const arr of agrupar(ativos, p => [p.equipamento, p.codigo, p.nivel, p.lote].join('|')).values()) {
     arr.sort(cmpPonto);
     arr.forEach((p, i) => {
+      const R = p._R, on = k => R[k] && R[k] !== 'desligada';   // regras vigentes na data do ponto
       const z = p.z, az = Math.abs(z);
       if (az > 3 && on('1-3s')) add(p, '1-3s');
       else if (az > 2 && on('1-2s')) add(p, '1-2s');
@@ -630,6 +696,7 @@ function avaliar(pontos) {
   // entre níveis na mesma corrida
   for (const arr of agrupar(ativos, p => [p.equipamento, p.codigo, p.data, p.corrida].join('|')).values()) {
     if (arr.length < 2) continue;
+    const R = arr[0]._R, on = k => R[k] && R[k] !== 'desligada';
     if (on('2-2s')) {
       const alt = arr.filter(p => p.z > 2), bai = arr.filter(p => p.z < -2);
       if (uniq(alt.map(p => p.nivel)).length >= 2) alt.forEach(p => add(p, '2-2s'));
@@ -643,7 +710,7 @@ function avaliar(pontos) {
   for (const p of pontos) {
     if (p.excluido) p.status = 'EXCLUIDO';
     else if (!isFinite(p.z)) p.status = 'OK';
-    else if (p.regras.some(r => modoRegra(r) === 'rejeitar')) p.status = 'REJEITADO';
+    else if (p.regras.some(r => modoRegra(r, p._R) === 'rejeitar')) p.status = 'REJEITADO';
     else if (p.regras.length) p.status = 'ALERTA';
     else p.status = 'OK';
   }
@@ -1033,6 +1100,7 @@ function renderLJ() {
     card.innerHTML = `<h2>${esc(cod)}${c.analito && c.analito !== cod ? ' – ' + esc(c.analito) : ''} · ${esc(niv)} <span class="muted peq" style="font-weight:400">${esc(eq)} · lote ${esc(c.lote || '—')}${c.unidade ? ' · ' + esc(c.unidade) : ''}</span></h2>
       <div class="stats">
         <span>Alvo: <b>${fmt(c.media, d)} ± ${fmt(c.dp, d + 1)}</b></span>
+        <span>Regras: <b>${esc(resumoRegras(c.regras) || 'gerais')}</b></span>
         <span>n: <b>${st.n}</b></span><span>Média obtida: <b>${fmt(st.media, d)}</b></span><span>DP: <b>${fmt(st.dp, d + 1)}</b></span>
         <span>CV: <b>${fmt(st.cv, 2)}%</b>${isFinite(c.cvmax) ? ` <span class="${st.cv <= c.cvmax ? 'chip OK' : 'chip REJEITADO'}">máx ${fmt(c.cvmax, 1)}%</span>` : ''}</span>
         <span>Viés: <b>${isFinite(vies) ? fmt(vies, 2) + '%' : '—'}</b></span>
@@ -1110,7 +1178,7 @@ function desenharLJ(el, arr, cfg) {
     s += p.excluido ? `<circle cx="${x}" cy="${y}" r="4" fill="#fff" stroke="${cor.EXCLUIDO}" stroke-width="1.5" data-id="${p.id}" style="cursor:pointer"/>`
       : `<circle cx="${x}" cy="${y}" r="${r}" fill="${cor[p.status]}" stroke="#fff" stroke-width="1.2" data-id="${p.id}" style="cursor:pointer"/>`;
     if (temAcao(p) && p.status === 'REJEITADO') s += `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${cor.REJEITADO}" stroke-width="1"/>`;
-    const rot = p.regras.filter(r => modoRegra(r) === (p.status === 'REJEITADO' ? 'rejeitar' : 'alertar')).join(' ');
+    const rot = p.regras.filter(r => modoRegra(r, p._R) === (p.status === 'REJEITADO' ? 'rejeitar' : 'alertar')).join(' ');
     if (rot && !p.excluido && n <= 120) { nivelRot = (X(i) - ultRot < rot.length * 6 + 6) ? (nivelRot + 1) % 3 : 0; ultRot = X(i); }
     if (rot && !p.excluido && p.status !== 'OK' && n <= 120) s += `<text x="${x > W - mr - 25 ? x + 6 : x}" y="${y - 9 - nivelRot * 11}" text-anchor="${x > W - mr - 25 ? 'end' : 'middle'}" font-size="10" font-weight="600" fill="${cor[p.status]}">${esc(rot)}</text>`;
   });
@@ -1187,27 +1255,56 @@ $('#penTab').addEventListener('click', e => { const t = e.target.closest('[data-
    CONFIGURAÇÃO
    ===================================================================== */
 const NOMES_REGRAS = {'1-2s': '1-2s (um ponto além de ±2 DP)', '1-3s': '1-3s (um ponto além de ±3 DP)', '2-2s': '2-2s (dois pontos além de 2 DP, mesmo lado)', 'R-4s': 'R-4s (amplitude > 4 DP na corrida)', '4-1s': '4-1s (quatro pontos além de 1 DP, mesmo lado)', 'Nx': 'Nx (N pontos do mesmo lado da média)', '7T': '7T (tendência de 7 pontos)'};
+let regrasRascunho = null;
 function renderConfig() {
-  const R = S.regras || REGRAS_PADRAO;
+  const R = regrasRascunho || S.regras || REGRAS_PADRAO;
+  $('#cgVig').value = $('#cgVig').value || hoje(); $('#cgUsu').value = $('#cgUsu').value || S.set.operador || S.usuario || '';
+  $('#cgSalvar').textContent = regrasRascunho ? 'Salvar regras gerais *' : 'Salvar regras gerais';
+  renderHistorico();
   $('#cRegras').innerHTML = Object.keys(NOMES_REGRAS).map(k => `<label class="f" style="min-width:210px">${NOMES_REGRAS[k]}
     <select data-regra="${k}">${['rejeitar', 'alertar', 'desligada'].map(m => `<option value="${m}" ${R[k] === m ? 'selected' : ''}>${{rejeitar: 'Rejeição', alertar: 'Alerta', desligada: 'Desligada'}[m]}</option>`).join('')}</select></label>`).join('')
     + `<label class="f">N da regra Nx<select data-regra="nx">${[8, 9, 10, 12].map(v => `<option ${+R.nx === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
   renderCfgTab();
 }
-$('#cRegras').addEventListener('change', async e => {
+$('#cRegras').addEventListener('change', e => {
   const k = e.target.dataset.regra; if (!k) return;
-  S.regras[k] = k === 'nx' ? +e.target.value : e.target.value;
-  try { await salvarRegras(); avaliar(S.pontos); atualizarBadge(); toast('Regras salvas'); } catch (err) { toast('Erro: ' + err.message, true); }
+  regrasRascunho = regrasRascunho || {...S.regras};
+  regrasRascunho[k] = k === 'nx' ? +e.target.value : e.target.value;
+  $('#cgSalvar').textContent = 'Salvar regras gerais *';
 });
+$('#cgSalvar').onclick = async () => {
+  if (!S.pronto) return toast('Base não conectada', true);
+  if (!regrasRascunho) return toast('Nenhuma alteração nas regras gerais');
+  const vig = $('#cgVig').value, usu = $('#cgUsu').value.trim();
+  if (!vig || !usu) return toast('Informe vigência e responsável', true);
+  const completo = {}; Object.keys(REGRAS_PADRAO).forEach(k => completo[k] = regrasRascunho[k]);
+  try {
+    await registrarRegras('*', '*', serRegrasCfg(completo), vig, usu, $('#cgObs').value.trim());
+    if (vig <= hoje()) { S.regrasBase = {...S.regrasBase, ...completo}; await salvarRegras(); }   // mantém cqi_regras.txt com a versão vigente
+    regrasRascunho = null; $('#cgObs').value = ''; renderConfig(); toast('Regras gerais registradas');
+  } catch (err) { toast('Erro: ' + err.message, true); }
+};
+function renderHistorico() {
+  const h = [...(S.histRegras || [])].sort((a, b) => (b.registrado_em).localeCompare(a.registrado_em));
+  $('#cHist').innerHTML = `<thead><tr><th>Registrado em</th><th>Vigência</th><th>Equipamento</th><th>Analito</th><th>Regras</th><th>Responsável</th><th>Motivo</th></tr></thead><tbody>
+    ${h.map(x => `<tr><td>${esc(x.registrado_em.replace('T', ' ').slice(0, 16))}</td><td>${brData(x.vigencia)}</td><td>${x.equipamento === '*' ? '<i>Todos</i>' : esc(x.equipamento)}</td><td>${x.codigo === '*' ? '<i>Regras gerais</i>' : '<b>' + esc(x.codigo) + '</b>'}</td>
+      <td class="peq">${esc(x.codigo === '*' ? resumoRegrasCompleto(parseRegrasCfg(x.regras)) : (resumoRegras(x.regras) || 'volta às gerais'))}</td><td>${esc(x.usuario)}</td><td class="peq">${esc(x.observacao)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nenhuma alteração registrada ainda.</td></tr>'}</tbody>`;
+}
+function resumoRegrasCompleto(o) {
+  const R = {...REGRAS_PADRAO, ...o};
+  const f = m => Object.keys(NOMES_REGRAS).filter(k => R[k] === m).map(k => k === 'Nx' ? (R.nx || 10) + 'x' : k).join(' ');
+  return `rejeição: ${f('rejeitar') || '—'}; alerta: ${f('alertar') || '—'}`;
+}
 $('#cEquip').onchange = $('#cBusca').oninput = () => renderCfgTab();
 const CFG_EDIT = [['setor', 'Setor'], ['equipamento', 'Equipamento'], ['codigo', 'Código'], ['analito', 'Analito'], ['unidade', 'Unidade'], ['nivel', 'Nível'], ['lote', 'Lote'], ['validade', 'Validade'], ['media', 'Média alvo'], ['dp', 'DP alvo'], ['cvmax', 'CV% máx'], ['alvo_fab', 'Alvo bula'], ['lim_fab', 'Limite bula ±']];
 const NUMCOLS = ['media', 'dp', 'cvmax', 'alvo_fab', 'lim_fab'];
 function renderCfgTab() {
   const eq = $('#cEquip').value, q = $('#cBusca').value.trim().toLowerCase();
   const linhas = S.config.map((c, i) => [c, i]).filter(([c]) => (!eq || c.equipamento === eq) && (!q || (c.codigo + ' ' + c.analito).toLowerCase().includes(q)));
-  $('#cTab').innerHTML = `<thead><tr>${CFG_EDIT.map(([, l]) => `<th>${l}</th>`).join('')}<th>CV alvo</th><th>Ativo</th><th></th></tr></thead><tbody>
+  $('#cTab').innerHTML = `<thead><tr>${CFG_EDIT.map(([, l]) => `<th>${l}</th>`).join('')}<th>CV alvo</th><th>Regras</th><th>Ativo</th><th></th></tr></thead><tbody>
     ${linhas.map(([c, i]) => `<tr data-i="${i}">${CFG_EDIT.map(([k]) => `<td><input data-k="${k}" ${k === 'validade' ? 'type="date"' : ''} class="${NUMCOLS.includes(k) ? 'w-s' : ''}" value="${esc(NUMCOLS.includes(k) ? (isFinite(c[k]) ? String(c[k]).replace('.', ',') : '') : c[k])}"></td>`).join('')}
       <td class="n peq">${isFinite(c.dp / c.media) ? fmt(c.dp / c.media * 100, 2) + '%' : ''}</td>
+      <td><button class="peq" data-regras style="white-space:nowrap;${c.regras ? 'border-color:var(--accent);color:var(--accent)' : 'color:var(--muted)'}">${esc(resumoRegras(c.regras) || 'Gerais')}</button></td>
       <td><input type="checkbox" data-k="ativo" ${c.ativo ? 'checked' : ''} style="width:auto"></td><td><button class="perigo peq" data-del>✕</button></td></tr>`).join('')}</tbody>`;
 }
 $('#cTab').addEventListener('change', e => {
@@ -1222,6 +1319,58 @@ $('#cTab').addEventListener('click', e => {
   if (S.pontos.some(p => p.equipamento === c.equipamento && p.codigo === c.codigo && p.nivel === c.nivel)) { if (!confirm('Este analito tem resultados. Recomenda-se apenas desmarcar "Ativo". Remover mesmo assim?')) return; }
   S.config.splice(i, 1); renderCfgTab(); $('#cSalvar').textContent = 'Salvar configuração *';
 });
+$('#cTab').addEventListener('click', e => {
+  const b = e.target.closest('[data-regras]'); if (!b) return;
+  abrirRegrasAnalito(S.config[+b.closest('tr').dataset.i]);
+});
+const PRESETS_REGRAS = {
+  geral: ['Usar as regras gerais', {}],
+  s6: ['Sigma ≥ 6 — só 1-3s', {'1-2s': 'desligada', '1-3s': 'rejeitar', '2-2s': 'desligada', 'R-4s': 'desligada', '4-1s': 'desligada', 'Nx': 'desligada', '7T': 'desligada'}],
+  s5: ['Sigma 5 a 6 — 1-3s 2-2s R-4s', {'1-2s': 'desligada', '1-3s': 'rejeitar', '2-2s': 'rejeitar', 'R-4s': 'rejeitar', '4-1s': 'desligada', 'Nx': 'desligada', '7T': 'desligada'}],
+  s4: ['Sigma 4 a 5 — 1-3s 2-2s R-4s 4-1s', {'1-2s': 'desligada', '1-3s': 'rejeitar', '2-2s': 'rejeitar', 'R-4s': 'rejeitar', '4-1s': 'rejeitar', 'Nx': 'desligada', '7T': 'desligada'}],
+  s3: ['Sigma < 4 — multirregras completo', {'1-2s': 'alertar', '1-3s': 'rejeitar', '2-2s': 'rejeitar', 'R-4s': 'rejeitar', '4-1s': 'rejeitar', 'Nx': 'rejeitar', '7T': 'desligada', nx: 8}]
+};
+function abrirRegrasAnalito(c) {
+  if (!c || !c.equipamento || !c.codigo) return toast('Preencha equipamento e código antes', true);
+  const atual = parseRegrasCfg(c.regras), G = S.regras || REGRAS_PADRAO;
+  const nomeModo = {rejeitar: 'Rejeição', alertar: 'Alerta', desligada: 'Desligada'};
+  $('#dTit').textContent = `Regras de Westgard · ${c.codigo}${c.analito && c.analito !== c.codigo ? ' – ' + c.analito : ''} · ${c.equipamento}`;
+  $('#dCorpo').innerHTML = `<p class="muted peq">Vale para todos os níveis deste analito neste equipamento. "Geral" segue a regra geral (mostrada entre parênteses).</p>
+    <label class="f" style="margin-bottom:10px">Modelo<select id="rPreset"><option value="">— escolher —</option>${Object.entries(PRESETS_REGRAS).map(([k, [n]]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+    <table><tbody>${Object.keys(NOMES_REGRAS).map(k => `<tr><td>${NOMES_REGRAS[k]}</td><td><select data-r="${k}">
+      <option value="">Geral (${nomeModo[G[k]] || G[k]})</option>${['rejeitar', 'alertar', 'desligada'].map(m => `<option value="${m}" ${atual[k] === m ? 'selected' : ''}>${nomeModo[m]}</option>`).join('')}</select></td></tr>`).join('')}
+      <tr><td>N da regra Nx</td><td><select data-r="nx"><option value="">Geral (${G.nx || 10})</option>${[8, 9, 10, 12].map(v => `<option ${+atual.nx === v ? 'selected' : ''}>${v}</option>`).join('')}</select></td></tr>
+    </tbody></table>
+    <div class="linha" style="margin-top:12px">
+      <label class="f">Vigência a partir de<input type="date" id="rVig" value="${hoje()}"></label>
+      <label class="f">Responsável<input id="rUsu" value="${esc(S.set.operador || S.usuario || '')}" style="width:170px"></label>
+      <label class="f" style="flex:1;min-width:200px">Motivo<input id="rObs" placeholder="ex.: Sigma 6,2 em nov/2026"></label>
+    </div>
+    <p class="muted peq" style="margin-top:10px">Referência (Westgard): Sigma = (ETa% − |viés%|) ÷ CV%. Quanto maior o Sigma, menos regras são necessárias e menor a falsa rejeição.</p>
+    ${(() => { const hs = (HIST_IDX.get(c.equipamento + '|' + c.codigo) || []).slice().reverse();
+      return hs.length ? `<h3 style="margin-top:12px">Histórico deste analito</h3><ul class="peq">${hs.map(x => `<li><b>${brData(x.vigencia)}</b> — ${esc(resumoRegras(x.regras) || 'regras gerais')} <span class="muted">(${esc(x.usuario)}, registrado ${esc(x.registrado_em.replace('T', ' ').slice(0, 16))}${x.observacao ? ' · ' + esc(x.observacao) : ''})</span></li>`).join('')}</ul>` : ''; })()}`;
+  $('#rPreset').onchange = e => {
+    const p = PRESETS_REGRAS[e.target.value]; if (!p) return;
+    $$('#dCorpo select[data-r]').forEach(sel => sel.value = p[1][sel.dataset.r] != null ? String(p[1][sel.dataset.r]) : '');
+  };
+  $('#dRod').innerHTML = `<button id="dCancelar">Cancelar</button><button class="prim" id="dOk">Registrar regras</button>`;
+  $('#dCancelar').onclick = () => $('#dlg').close();
+  $('#dOk').onclick = async () => {
+    if (!S.pronto) return toast('Base não conectada', true);
+    const o = {};
+    $$('#dCorpo select[data-r]').forEach(sel => { if (sel.value) o[sel.dataset.r] = sel.dataset.r === 'nx' ? +sel.value : sel.value; });
+    const vig = $('#rVig').value, usu = $('#rUsu').value.trim();
+    if (!vig || !usu) return toast('Informe vigência e responsável', true);
+    // primeira alteração de um analito que já tinha regra só na configuração: registra a regra anterior como ponto de partida
+    if (!HIST_IDX.has(c.equipamento + '|' + c.codigo) && c.regras)
+      await registrarRegras(c.equipamento, c.codigo, c.regras, '0000-01-01', usu, 'Regra anterior ao histórico');
+    try {
+      await registrarRegras(c.equipamento, c.codigo, serRegrasCfg(o), vig, usu, $('#rObs').value.trim());
+      $('#dlg').close(); renderConfig(); toast('Regras do analito registradas');
+    } catch (err) { toast('Erro: ' + err.message, true); }
+  };
+  $('#dlg').showModal();
+}
 $('#cNovo').onclick = () => { S.config.push({setor: '', equipamento: $('#cEquip').value || '', codigo: '', analito: '', unidade: '', nivel: '', lote: '', validade: '', media: NaN, dp: NaN, cvmax: NaN, alvo_fab: NaN, lim_fab: NaN, ativo: true}); $('#cBusca').value = ''; renderCfgTab(); const ws = $('#cTab').parentNode; ws.scrollTop = ws.scrollHeight; };
 $('#cPadrao').onclick = () => {
   const eq = prompt('Nome do equipamento de bioquímica para os 30 analitos:', 'Bioquímica'); if (!eq) return;
