@@ -153,6 +153,7 @@ ol.passos li{margin-bottom:6px}
   <button data-aba="importar">Importar do equipamento</button>
   <button data-aba="lj">Levey-Jennings</button>
   <button data-aba="pend">Pendências <span id="badgePend" class="badge" style="display:none"></span></button>
+  <button data-aba="rel">Relatório</button>
   <button data-aba="config">Configuração</button>
   <button data-aba="base">Armazenamento</button>
 </nav>
@@ -234,6 +235,33 @@ ol.passos li{margin-bottom:6px}
     <h2>Corridas rejeitadas sem ação corretiva registrada <span class="upNome"></span></h2>
     <div class="tab-wrap"><table id="penTab"></table></div>
   </div>
+</section>
+
+<!-- ============ RELATÓRIO ============ -->
+<section id="sec-rel">
+  <div class="card">
+    <h2>Relatório do CQI em Word ou PDF <span class="upNome"></span></h2>
+    <div class="linha">
+      <label class="f">Tipo<select id="rTipo"><option value="mes">Mensal</option><option value="lote">Por lote de controle</option></select></label>
+      <label class="f" id="rMesBox">Mês<select id="rMes"></select></label>
+      <label class="f" id="rLoteBox" style="display:none">Lote<select id="rLote" style="min-width:320px"></select></label>
+      <label class="f">Equipamento<select id="rEquip"></select></label>
+      <label class="f">Gráficos de Levey-Jennings<select id="rGraf"><option value="todos">Todos os analitos</option><option value="alterados">Só com rejeição ou alerta</option><option value="nenhum">Sem gráficos</option></select></label>
+    </div>
+    <div class="aviso info peq" id="rAvisoLote" style="display:none">O relatório por lote usa o histórico carregado. Se o lote começou há muito tempo, em Armazenamento ajuste "Meses de histórico a carregar" para Todos.</div>
+    <label class="f" style="margin-top:12px">Parecer técnico (opcional — em branco, o relatório sai com linhas para preencher à mão)
+      <textarea id="rParecer" rows="4" style="width:100%" placeholder="Ex.: Desempenho analítico satisfatório no período. As rejeições foram tratadas conforme registrado..."></textarea></label>
+    <h3 style="margin-top:14px">Assinaturas</h3>
+    <div class="linha">
+      <label class="f">Elaborado por<input id="r_elabNome" style="width:230px"></label>
+      <label class="f">Cargo / registro<input id="r_elabCargo" style="width:200px"></label>
+      <label class="f">Aprovado por<input id="r_aprovNome" style="width:230px"></label>
+      <label class="f">Cargo / registro<input id="r_aprovCargo" style="width:200px"></label>
+    </div>
+    <p class="muted peq">Os nomes ficam guardados neste computador para os próximos relatórios.</p>
+    <div class="linha" style="margin-top:6px"><button class="prim" id="rGerar">Gerar Word (.docx)</button><button class="prim" id="rGerarPdf">Gerar PDF</button><span class="peq muted" id="rMsg"></span></div>
+  </div>
+  <div class="card peq muted">O relatório traz: identificação da unidade e do período; resumo; desempenho por analito e nível (média, DP, CV, viés, rejeições); corridas rejeitadas com as ações corretivas e pendências; pontos excluídos; regras de Westgard aplicadas e alterações no período; gráficos de Levey-Jennings; parecer técnico e campos de assinatura. Página em A4 paisagem, com o logo da unidade no cabeçalho.</div>
 </section>
 
 <!-- ============ CONFIG ============ -->
@@ -814,7 +842,7 @@ function irPara(aba) {
 }
 function renderTudo() { preencherSelects(); renderAba(); }
 function renderAba() {
-  ({home: renderHome, painel: renderPainel, lancar: renderLancar, importar: () => {}, lj: renderLJ, pend: renderPend, config: renderConfig, base: renderBase})[abaAtual]();
+  ({home: renderHome, rel: renderRelat, painel: renderPainel, lancar: renderLancar, importar: () => {}, lj: renderLJ, pend: renderPend, config: renderConfig, base: renderBase})[abaAtual]();
   if (!S.pronto && abaAtual !== 'base') mostrarAvisoSemBase();
 }
 function mostrarAvisoSemBase() {
@@ -856,6 +884,7 @@ const ICONES = {
   painel: '<rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/>',
   pend: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4"/><path d="M12 17.5v.5"/>',
   config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  rel: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15.5h6M9 19h3"/>',
   base: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.6 1.5A3.8 3.8 0 0 1 17.5 18z"/>'
 };
 const ic = k => `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[k]}</svg></span>`;
@@ -880,6 +909,7 @@ function renderHome() {
     ['lj', 'Levey-Jennings', 'Gráficos por analito e nível, com as regras violadas e registro de ações.', `${ativos} analito(s) ativos`],
     ['painel', 'Painel do mês', 'Situação de todos os analitos: CV, viés, rejeições e alertas.', `${eqs} equipamento(s)`],
     ['pend', 'Pendências', 'Corridas rejeitadas que ainda não têm ação corretiva registrada.', pend ? `${pend} pendente(s)` : 'Nenhuma pendência'],
+    ['rel', 'Relatório', 'Relatório mensal ou por lote, com gráficos, ações corretivas e campos de assinatura.', 'Word ou PDF'],
     ['config', 'Configuração', 'Analitos, lotes, média e DP alvo e regras de Westgard.', 'Gestão da qualidade'],
     ['base', 'Armazenamento', 'Onde ficam os registros, conexão com o OneDrive e reset de dados.', S.backend ? S.backend.nome : '']
   ];
@@ -1257,13 +1287,15 @@ function desenharLJ(el, arr, cfg) {
   const X = i => n > 1 ? ml + i * step : (ml + W - mr) / 2;
   let lo = Infinity, hi = -Infinity;
   for (const p of arr) { if (isFinite(p.media) && isFinite(p.dp)) { lo = Math.min(lo, p.media - 3.4 * p.dp); hi = Math.max(hi, p.media + 3.4 * p.dp); } if (isFinite(p.valor)) { lo = Math.min(lo, p.valor); hi = Math.max(hi, p.valor); } }
-  if (isFinite(cfg.alvo_fab) && isFinite(cfg.lim_fab)) { lo = Math.min(lo, cfg.alvo_fab - cfg.lim_fab); hi = Math.max(hi, cfg.alvo_fab + cfg.lim_fab); }
   const pad_ = (hi - lo) * 0.04 || 1; lo -= pad_; hi += pad_;
   const Y = v => mt + (hi - v) / (hi - lo) * (H - mt - mb);
   const d = casas(arr[arr.length - 1].dp);
   let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Segoe UI,Arial" font-size="11">`;
   // faixa do fabricante
-  if (isFinite(cfg.alvo_fab) && isFinite(cfg.lim_fab)) s += `<rect x="${ml}" y="${Y(cfg.alvo_fab + cfg.lim_fab)}" width="${W - ml - mr}" height="${Y(cfg.alvo_fab - cfg.lim_fab) - Y(cfg.alvo_fab + cfg.lim_fab)}" style="fill:var(--accent)" opacity=".06"/>`;
+  if (isFinite(cfg.alvo_fab) && isFinite(cfg.lim_fab)) {   // faixa da bula, cortada na área do gráfico
+    const yT = Y(Math.min(hi, cfg.alvo_fab + cfg.lim_fab)), yB = Y(Math.max(lo, cfg.alvo_fab - cfg.lim_fab));
+    if (yB > yT) s += `<rect x="${ml}" y="${yT}" width="${W - ml - mr}" height="${yB - yT}" style="fill:var(--accent)" opacity=".06"/>`;
+  }
   // faixas ±1/2/3 DP por segmentos de alvo constante
   const segs = []; let ini = 0;
   for (let i = 1; i <= n; i++) if (i === n || arr[i].media !== arr[ini].media || arr[i].dp !== arr[ini].dp) { segs.push([ini, i - 1]); ini = i; }
@@ -1585,6 +1617,353 @@ function renderBase() {
   on('#bExportar', async () => { for (const n of await LocalBackend.listar('cqi_')) baixar(n, await LocalBackend.ler(n)); });
   if (DENTRO_APPS_SCRIPT) $$('#bModos .modo').forEach(m => m.style.opacity = m.dataset.modo === 'gas' ? 1 : .4);
 }
+/* =====================================================================
+   RELATÓRIO (Word .docx ou PDF) – mensal ou por lote
+   O conteúdo é montado uma vez (montarRelatorio) e escrito em Word ou PDF.
+   ===================================================================== */
+const RELAT_DEF = {elabNome: '', elabCargo: '', aprovNome: 'Dr. Carlos Alberto S. Giafferi', aprovCargo: 'CRM 144916 · RQE 57108'};
+function relatSet() { return Object.assign({}, RELAT_DEF, S.set.relat || {}); }
+function renderRelat() {
+  const tipo = $('#rTipo').value || 'mes';
+  const meses = uniq(S.pontos.map(p => mesDe(p.data))).sort().reverse();
+  opcoes('#rMes', meses.map(m => [m, nomeMes(m)]), $('#rMes').value || meses[0]);
+  opcoes('#rEquip', equipamentos(), $('#rEquip').value, 'Todos');
+  const lotes = uniq(S.pontos.filter(p => p.lote && (!$('#rEquip').value || p.equipamento === $('#rEquip').value)).map(p => p.lote)).sort();
+  opcoes('#rLote', lotes.map(l => { const ps = S.pontos.filter(p => p.lote === l); const ds = ps.map(p => p.data).sort();
+    return [l, `${l} · ${uniq(ps.map(p => p.nivel)).join(', ')} · ${brData(ds[0])} a ${brData(ds[ds.length - 1])}`]; }), $('#rLote').value);
+  $('#rMesBox').style.display = tipo === 'mes' ? '' : 'none';
+  $('#rLoteBox').style.display = tipo === 'lote' ? '' : 'none';
+  $('#rAvisoLote').style.display = tipo === 'lote' && +S.set.meses ? '' : 'none';
+  const r = relatSet();
+  for (const k of Object.keys(RELAT_DEF)) { const el = $('#r_' + k); if (el && !el.dataset.ok) { el.value = r[k]; el.dataset.ok = '1'; } }
+}
+['#rTipo', '#rEquip'].forEach(id => $(id).addEventListener('change', renderRelat));
+Object.keys(RELAT_DEF).forEach(k => $('#r_' + k).addEventListener('change', e => { S.set.relat = {...relatSet(), [k]: e.target.value.trim()}; salvarSettings(); }));
+
+function carregarScript(src, teste) {
+  if (teste()) return Promise.resolve();
+  return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = src;
+    sc.onload = res; sc.onerror = () => rej(new Error('Não foi possível carregar ' + src.split('/npm/')[1] + ' (sem internet?)')); document.head.appendChild(sc); });
+}
+async function graficoPNG(arr, cfg) {   // desenha o Levey-Jennings fora da tela e converte em PNG
+  const box = document.createElement('div'); box.className = 'lj';
+  box.style.cssText = 'position:absolute;left:-10000px;top:0;width:1000px'; document.body.appendChild(box);
+  try {
+    desenharLJ(box, arr, cfg);
+    const svg = box.querySelector('svg'); if (!svg) return null;
+    const acc = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#0d6b6b';
+    let txt = svg.outerHTML.replace(/var\(--accent\)/g, acc);
+    if (!/xmlns=/.test(txt)) txt = txt.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+    const vb = svg.viewBox.baseVal, W = vb.width, H = vb.height, k = 2;
+    const img = new Image(); const url = URL.createObjectURL(new Blob([txt], {type: 'image/svg+xml'}));
+    await new Promise((ok, er) => { img.onload = ok; img.onerror = er; img.src = url; });
+    const cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+    URL.revokeObjectURL(url);
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+    return {bytes: new Uint8Array(await blob.arrayBuffer()), W, H};
+  } finally { box.remove(); }
+}
+
+[['#rGerar', 'docx'], ['#rGerarPdf', 'pdf']].forEach(([id, fmtSaida]) => $(id).onclick = async () => {
+  if (!S.pronto) return toast('Base não conectada', true);
+  const bts = [$('#rGerar'), $('#rGerarPdf')], msg = $('#rMsg'); bts.forEach(b => b.disabled = true); msg.textContent = 'Preparando…';
+  try {
+    const m = await montarRelatorio(t => msg.textContent = t);
+    msg.textContent = 'Montando o arquivo…';
+    const blob = fmtSaida === 'pdf' ? await escreverPDF(m) : await escreverDocx(m);
+    const nome = m.nomeBase + (fmtSaida === 'pdf' ? '.pdf' : '.docx');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    msg.textContent = `Relatório gerado: ${nome} (${m.nGraf ? m.nGraf + ' gráficos' : 'sem gráficos'}).`;
+    toast(fmtSaida === 'pdf' ? 'Relatório PDF gerado' : 'Relatório Word gerado');
+  } catch (e) { console.error(e); msg.textContent = ''; toast('Erro ao gerar o relatório: ' + e.message, true, 7000); }
+  finally { bts.forEach(b => b.disabled = false); }
+});
+
+/* ---------- conteúdo ---------- */
+async function montarRelatorio(prog) {
+  const tipo = $('#rTipo').value, eqSel = $('#rEquip').value, modoGraf = $('#rGraf').value;
+  let pts, titulo, periodoTxt, nomeBase;
+  if (tipo === 'mes') {
+    const mes = $('#rMes').value; if (!mes) throw new Error('Escolha o mês');
+    pts = S.pontos.filter(p => mesDe(p.data) === mes && (!eqSel || p.equipamento === eqSel));
+    titulo = 'Relatório Mensal de Controle Interno de Qualidade';
+    periodoTxt = `${nomeMes(mes)} (${brData(mes + '-01')} a ${brData(fimMes(mes))})`;
+    nomeBase = `CQI_${UP()}_${mes}${eqSel ? '_' + eqSel : ''}`;
+  } else {
+    const lote = $('#rLote').value; if (!lote) throw new Error('Escolha o lote');
+    pts = S.pontos.filter(p => p.lote === lote && (!eqSel || p.equipamento === eqSel));
+    const ds = pts.map(p => p.data).sort();
+    titulo = 'Relatório de Controle Interno de Qualidade por Lote';
+    periodoTxt = `Lote ${lote} · ${brData(ds[0])} a ${brData(ds[ds.length - 1])}`;
+    nomeBase = `CQI_${UP()}_lote_${lote}${eqSel ? '_' + eqSel : ''}`;
+  }
+  if (!pts.length) throw new Error('Não há resultados para esse período/lote nesta unidade');
+  nomeBase = nomeBase.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_').replace(/_$/, '');
+  const cs = getComputedStyle(document.body);
+  const cor = (cs.getPropertyValue('--brand').trim() || '#13232f').replace('#', '').toUpperCase();
+  const emit = `${brData(hoje())} ${agoraHM()}`;
+  const B = [];   // blocos: titulo | p | h1 | tabela | grafico | linhas | assinaturas
+  const VERM = 'C0392B', AMAR = 'A86B0C', VERDE = '2F7D4F', CINZA = '677083';
+
+  B.push({tipo: 'titulo', t: titulo, sub: UP_TITULO[UP()] || UP()});
+  const equipsUsados = uniq(pts.map(p => p.equipamento));
+  B.push({tipo: 'tabela', size: 18, cols: [{t: 'Unidade', w: 3}, {t: 'Período', w: 5}, {t: 'Equipamento(s)', w: 5}, {t: 'Emitido em', w: 2}],
+    linhas: [{cells: [nomeUP(UP()), periodoTxt, equipsUsados.join(', '), emit]}]});
+
+  const val = pts.filter(p => !p.excluido);
+  const grupos = agrupar(pts, p => chaveCfg(p.equipamento, p.codigo, p.nivel) + (tipo === 'lote' ? '' : '|' + p.lote));
+  const ordem = S.config.map(c => chaveCfg(c.equipamento, c.codigo, c.nivel));
+  const chaves = [...grupos.keys()].sort((a, b) => { const ia = ordem.findIndex(o => a.startsWith(o)), ib = ordem.findIndex(o => b.startsWith(o)); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || a.localeCompare(b); });
+  const info = [], linhasDes = []; let nCV = 0;
+  for (const k of chaves) {
+    const arr = grupos.get(k).sort(cmpPonto), v = arr.filter(p => !p.excluido), p0 = arr[0];
+    const c = S.config.find(x => x.equipamento === p0.equipamento && x.codigo === p0.codigo && x.nivel === p0.nivel) || {};
+    const st = estat(v.map(p => p.valor)), d = casas(p0.dp);
+    const mediaAlvo = v.length ? v[v.length - 1].media : p0.media, dpAlvo = v.length ? v[v.length - 1].dp : p0.dp;
+    const vies = (st.media - mediaAlvo) / mediaAlvo * 100;
+    const rej = v.filter(p => p.status === 'REJEITADO').length, ale = v.filter(p => p.status === 'ALERTA').length;
+    const cvOk = isFinite(c.cvmax) && isFinite(st.cv) ? st.cv <= c.cvmax : null; if (cvOk === false) nCV++;
+    const sit = rej ? 'Com rejeição' : cvOk === false ? 'CV acima do máx.' : ale ? 'Com alerta' : 'Conforme';
+    info.push({arr, c, p0, d, st});
+    linhasDes.push({cells: [p0.equipamento, `${p0.codigo}${c.analito && c.analito !== p0.codigo ? ' – ' + c.analito : ''}`, p0.nivel, p0.lote || '—', st.n,
+      fmt(mediaAlvo, d), fmt(dpAlvo, d + 1), fmt(st.media, d), fmt(st.dp, d + 1), fmt(st.cv, 2), isFinite(c.cvmax) ? fmt(c.cvmax, 1) : '—',
+      isFinite(vies) ? fmt(vies, 1) + '%' : '—', rej || '', ale || '', sit],
+      cores: [null, null, null, null, null, null, null, null, null, cvOk === false ? VERM : null, null, null, rej ? VERM : null, ale ? AMAR : null, rej ? VERM : ale ? AMAR : VERDE]});
+  }
+  const rejeit = val.filter(p => p.status === 'REJEITADO').sort(cmpPonto);
+  const pend = rejeit.filter(p => !temAcao(p));
+  const corridas = uniq(val.map(p => p.equipamento + '|' + p.data + '|' + p.corrida)).length;
+
+  B.push({tipo: 'h1', t: '1. Resumo'});
+  B.push({tipo: 'tabela', size: 20, cols: [{t: 'Analito × nível', w: 2, n: 1}, {t: 'Resultados', w: 2, n: 1}, {t: 'Corridas', w: 2, n: 1}, {t: 'Resultados rejeitados', w: 2, n: 1},
+    {t: 'Rejeições sem ação corretiva', w: 2.6, n: 1}, {t: 'Alertas (1-2s)', w: 2, n: 1}, {t: 'CV acima do máximo', w: 2.2, n: 1}, {t: 'Pontos excluídos', w: 2, n: 1}],
+    linhas: [{cells: [grupos.size, val.length, corridas, rejeit.length, pend.length, val.filter(p => p.status === 'ALERTA').length, nCV, pts.filter(p => p.excluido).length],
+      cores: [null, null, null, rejeit.length ? VERM : null, pend.length ? VERM : null, null, nCV ? VERM : null, null]}]});
+  B.push({tipo: 'p', size: 16, color: CINZA, before: 80, runs: [{t: `Taxa de rejeição: ${val.length ? fmt(rejeit.length / val.length * 100, 1) : '0,0'}% dos resultados. Estatísticas calculadas sem os pontos excluídos; viés = (média obtida − média alvo) ÷ média alvo.`}]});
+
+  B.push({tipo: 'h1', t: '2. Desempenho por analito e nível'});
+  B.push({tipo: 'tabela', size: 15, cols: [{t: 'Equipamento', w: 2.2}, {t: 'Analito', w: 3}, {t: 'Nível', w: 2.2}, {t: 'Lote', w: 1.6}, {t: 'n', w: .7, n: 1},
+    {t: 'Média alvo', w: 1.4, n: 1}, {t: 'DP alvo', w: 1.3, n: 1}, {t: 'Média obtida', w: 1.4, n: 1}, {t: 'DP obtido', w: 1.3, n: 1}, {t: 'CV% obtido', w: 1.2, n: 1},
+    {t: 'CV% máx', w: 1.1, n: 1}, {t: 'Viés', w: 1.1, n: 1}, {t: 'Rej.', w: .8, n: 1}, {t: 'Alertas', w: 1, n: 1}, {t: 'Situação', w: 1.8}], linhas: linhasDes});
+
+  B.push({tipo: 'h1', t: '3. Corridas rejeitadas e ações corretivas'});
+  if (!rejeit.length) B.push({tipo: 'p', size: 18, runs: [{t: 'Nenhuma corrida rejeitada no período.'}]});
+  else B.push({tipo: 'tabela', size: 15, cols: [{t: 'Data', w: 1.4}, {t: 'Hora', w: .9}, {t: 'Equipamento', w: 1.8}, {t: 'Analito', w: 1.3}, {t: 'Nível', w: 1.9}, {t: 'Valor', w: 1.1, n: 1}, {t: 'z', w: .8, n: 1},
+    {t: 'Regras', w: 1.5}, {t: 'Operador', w: 1.5}, {t: 'Ação corretiva (responsável)', w: 6}],
+    linhas: rejeit.map(p => { const ac = p.acoes.filter(a => a.tipo === 'A');
+      return {cells: [brData(p.data), p.hora, p.equipamento, p.codigo, p.nivel, fmt(p.valor, casas(p.dp)), fmt(p.z, 2), p.regras.join(' '), p.operador,
+        ac.length ? ac.map(a => `${a.status ? a.status + ': ' : ''}${a.observacao} (${a.operador})`).join(' | ') : 'PENDENTE – sem ação corretiva registrada'],
+        cores: [null, null, null, null, null, null, null, VERM, null, ac.length ? null : VERM], fill: ac.length ? null : 'FBE9E7'}; })});
+  const excl = pts.filter(p => p.excluido);
+  if (excl.length) {
+    B.push({tipo: 'p', size: 20, before: 200, keepNext: true, runs: [{t: 'Pontos excluídos das estatísticas', bold: true}]});
+    B.push({tipo: 'tabela', size: 15, cols: [{t: 'Data', w: 1.4}, {t: 'Equipamento', w: 2}, {t: 'Analito', w: 1.4}, {t: 'Nível', w: 2}, {t: 'Valor', w: 1.2, n: 1}, {t: 'Justificativa (responsável)', w: 8}],
+      linhas: excl.sort(cmpPonto).map(p => { const x = [...p.acoes].reverse().find(a => a.tipo === 'X') || {};
+        return {cells: [brData(p.data), p.equipamento, p.codigo, p.nivel, fmt(p.valor, casas(p.dp)), `${x.observacao || p.motivoExcl || ''} (${x.operador || ''})`]}; })});
+  }
+
+  B.push({tipo: 'h1', t: '4. Regras de Westgard aplicadas'});
+  const datas = pts.map(p => p.data).sort(), iniPer = datas[0], fimPer = datas[datas.length - 1];
+  B.push({tipo: 'p', size: 18, runs: [{t: 'Regras gerais vigentes em ' + brData(fimPer) + ': ', bold: true}, {t: resumoRegrasCompleto(regrasPara('*', '*', '*', fimPer))}]});
+  const proprias = uniq(pts.map(p => p.equipamento + '|' + p.codigo)).map(k => { const [e, c] = k.split('|'); const v = versaoEm(UP(), e, c, fimPer); return v && v.regras ? [e, c, v] : null; }).filter(Boolean);
+  if (proprias.length) B.push({tipo: 'tabela', size: 15, cols: [{t: 'Equipamento', w: 2}, {t: 'Analito', w: 1.5}, {t: 'Regras próprias', w: 5}, {t: 'Vigência desde', w: 1.6}, {t: 'Responsável', w: 2}],
+    linhas: proprias.map(([e, c, v]) => ({cells: [e, c, resumoRegras(v.regras), brData(v.vigencia), v.usuario]}))});
+  else B.push({tipo: 'p', size: 18, runs: [{t: 'Nenhum analito com regras próprias: todos seguiram as regras gerais.'}]});
+  const alts = (S.histRegras || []).filter(h => (h.up || UP_PADRAO) === UP() && h.vigencia >= iniPer && h.vigencia <= fimPer);
+  if (alts.length) {
+    B.push({tipo: 'p', size: 20, before: 200, keepNext: true, runs: [{t: 'Alterações de regras com vigência no período', bold: true}]});
+    B.push({tipo: 'tabela', size: 15, cols: [{t: 'Vigência', w: 1.4}, {t: 'Abrangência', w: 2.5}, {t: 'Regras', w: 5}, {t: 'Responsável', w: 1.8}, {t: 'Motivo', w: 3}],
+      linhas: alts.map(h => ({cells: [brData(h.vigencia), h.codigo === '*' ? 'Regras gerais' : `${h.equipamento} · ${h.codigo}`,
+        h.codigo === '*' ? resumoRegrasCompleto(parseRegrasCfg(h.regras)) : (resumoRegras(h.regras) || 'volta às gerais'), h.usuario, h.observacao]}))});
+  }
+
+  let nGraf = 0;
+  if (modoGraf !== 'nenhum') {
+    const comGraf = info.filter(x => modoGraf === 'todos' || x.arr.some(p => !p.excluido && p.status !== 'OK'));
+    B.push({tipo: 'h1', t: '5. Gráficos de Levey-Jennings'});
+    if (!comGraf.length) B.push({tipo: 'p', size: 18, runs: [{t: 'Nenhum analito com rejeição ou alerta no período.'}]});
+    for (const x of comGraf) {
+      prog(`Desenhando gráficos… ${++nGraf} de ${comGraf.length}`);
+      const png = await graficoPNG(x.arr, x.c); if (!png) continue;
+      B.push({tipo: 'grafico', png, t: `${x.p0.codigo}${x.c.analito && x.c.analito !== x.p0.codigo ? ' – ' + x.c.analito : ''} · ${x.p0.nivel}`,
+        sub: `${x.p0.equipamento} · lote ${x.p0.lote || '—'} · n ${x.st.n} · média ${fmt(x.st.media, x.d)} · DP ${fmt(x.st.dp, x.d + 1)} · CV ${fmt(x.st.cv, 2)}%`});
+    }
+  }
+
+  B.push({tipo: 'h1', t: (modoGraf !== 'nenhum' ? '6' : '5') + '. Parecer técnico'});
+  const parecer = $('#rParecer').value.trim();
+  if (parecer) parecer.split(/\n+/).forEach(l => B.push({tipo: 'p', size: 20, after: 100, runs: [{t: l}]}));
+  else B.push({tipo: 'linhas', n: 4});
+  const r = relatSet();
+  B.push({tipo: 'assinaturas', itens: [['Elaborado por', r.elabNome, r.elabCargo], ['Aprovado por', r.aprovNome, r.aprovCargo]]});
+  return {B, titulo, periodoTxt, emit, cor, nomeBase, nGraf, up: UP(), upTitulo: UP_TITULO[UP()] || UP(), logo: UP_LOGO[UP()] || ''};
+}
+
+/* ---------- Word ---------- */
+async function escreverDocx(m) {
+  await carregarScript('https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js', () => window.docx && window.docx.Document);
+  const {Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType,
+    PageOrientation, Header, Footer, PageNumber, VerticalAlign, HeadingLevel} = window.docx;
+  const cor = m.cor, LARG = 15398;   // A4 paisagem, margens de 1,27 cm
+  const borda = {style: BorderStyle.SINGLE, size: 4, color: 'C9CED6'}, bordas = {top: borda, bottom: borda, left: borda, right: borda};
+  const T = (t, o = {}) => new TextRun({text: String(t ?? ''), font: 'Arial', size: o.size || 18, bold: o.bold, color: o.color, italics: o.italics});
+  function tabela(b) {
+    const tot = b.cols.reduce((a, c) => a + c.w, 0), ws = b.cols.map(c => Math.round(c.w * LARG / tot));
+    ws[ws.length - 1] += LARG - ws.reduce((a, x) => a + x, 0);
+    const cel = (txt, i, head, fill, cTxt) => new TableCell({width: {size: ws[i], type: WidthType.DXA}, borders: bordas, verticalAlign: VerticalAlign.CENTER,
+      shading: head ? {type: ShadingType.CLEAR, color: 'auto', fill: cor} : fill ? {type: ShadingType.CLEAR, color: 'auto', fill} : undefined,
+      margins: {top: 40, bottom: 40, left: 70, right: 70},
+      children: [new Paragraph({alignment: b.cols[i].n ? AlignmentType.RIGHT : AlignmentType.LEFT, children: [T(txt, {size: b.size || 16, bold: head, color: head ? 'FFFFFF' : cTxt})]})]});
+    return new Table({width: {size: LARG, type: WidthType.DXA}, columnWidths: ws, rows: [
+      new TableRow({tableHeader: true, children: b.cols.map((c, i) => cel(c.t, i, true))}),
+      ...b.linhas.map((l, j) => new TableRow({cantSplit: true, children: l.cells.map((v, i) => cel(v, i, false, l.fill || (j % 2 ? 'F7F8FA' : null), (l.cores || [])[i]))}))]});
+  }
+  const filhos = [];
+  for (const b of m.B) {
+    if (b.tipo === 'titulo') {
+      filhos.push(new Paragraph({spacing: {after: 40}, children: [T(b.t, {size: 34, bold: true, color: cor})]}));
+      filhos.push(new Paragraph({spacing: {after: 160}, children: [T(b.sub, {size: 24})]}));
+    } else if (b.tipo === 'h1') {
+      filhos.push(new Paragraph({heading: HeadingLevel.HEADING_1, spacing: {before: 280, after: 120}, keepNext: true,
+        border: {bottom: {style: BorderStyle.SINGLE, size: 8, color: cor, space: 2}}, children: [T(b.t, {size: 26, bold: true, color: cor})]}));
+    } else if (b.tipo === 'p') {
+      filhos.push(new Paragraph({spacing: {before: b.before || 0, after: b.after ?? 80}, keepNext: b.keepNext,
+        children: b.runs.map(r => T(r.t, {size: b.size, bold: r.bold, color: b.color}))}));
+    } else if (b.tipo === 'tabela') filhos.push(tabela(b));
+    else if (b.tipo === 'grafico') {
+      filhos.push(new Paragraph({keepNext: true, spacing: {before: 160, after: 40}, children: [T(b.t, {bold: true, size: 19, color: cor}), T('   ' + b.sub, {size: 16, color: '677083'})]}));
+      filhos.push(new Paragraph({spacing: {after: 120}, children: [new ImageRun({type: 'png', data: b.png.bytes, transformation: {width: 960, height: Math.round(960 * b.png.H / b.png.W)}})]}));
+    } else if (b.tipo === 'linhas') {
+      for (let k = 0; k < b.n; k++) filhos.push(new Paragraph({spacing: {before: 200, after: 0}, border: {bottom: {style: BorderStyle.SINGLE, size: 4, color: '9AA1AD', space: 1}}, children: [T(' ')]}));
+    } else if (b.tipo === 'assinaturas') {
+      const nb = {style: BorderStyle.NONE, size: 0, color: 'FFFFFF'}, semBorda = {top: nb, bottom: nb, left: nb, right: nb};
+      const wA = Math.round(LARG * 0.42), wE = LARG - 2 * wA;
+      const bloco = ([tit, nome, cargo]) => [
+        new Paragraph({spacing: {before: 900, after: 0}, alignment: AlignmentType.CENTER, border: {top: {style: BorderStyle.SINGLE, size: 6, color: '1C2330', space: 4}}, children: [T(nome || ' ', {bold: true, size: 20})]}),
+        new Paragraph({alignment: AlignmentType.CENTER, spacing: {after: 0}, children: [T(cargo || ' ', {size: 18})]}),
+        new Paragraph({alignment: AlignmentType.CENTER, spacing: {after: 0}, children: [T(tit, {size: 16, color: '677083'})]}),
+        new Paragraph({alignment: AlignmentType.CENTER, spacing: {before: 120}, children: [T('Data: ____/____/________', {size: 18})]})];
+      filhos.push(new Table({width: {size: LARG, type: WidthType.DXA}, columnWidths: [wA, wE, wA], rows: [new TableRow({cantSplit: true, children: [
+        new TableCell({width: {size: wA, type: WidthType.DXA}, borders: semBorda, children: bloco(b.itens[0])}),
+        new TableCell({width: {size: wE, type: WidthType.DXA}, borders: semBorda, children: [new Paragraph('')]}),
+        new TableCell({width: {size: wA, type: WidthType.DXA}, borders: semBorda, children: bloco(b.itens[1])})]})]}));
+    }
+  }
+  const logo = m.logo ? new Uint8Array(await (await fetch(m.logo)).arrayBuffer()) : null;
+  const header = new Header({children: [new Paragraph({spacing: {after: 120}, border: {bottom: {style: BorderStyle.SINGLE, size: 6, color: cor, space: 4}}, children: [
+    ...(logo ? [new ImageRun({type: 'png', data: logo, transformation: m.up === 'BP' ? {width: 118, height: 48} : {width: 57, height: 48}})] : []),
+    T('    ' + m.upTitulo + '  ·  Controle Interno de Qualidade', {size: 18, bold: true, color: cor})]})]});
+  const cz = {size: 14, color: '677083'};
+  const footer = new Footer({children: [new Paragraph({alignment: AlignmentType.RIGHT, children: [
+    T(`${m.titulo} · ${m.periodoTxt} · emitido em ${m.emit}    Página `, cz),
+    new TextRun({children: [PageNumber.CURRENT], font: 'Arial', ...cz}), T(' de ', cz), new TextRun({children: [PageNumber.TOTAL_PAGES], font: 'Arial', ...cz})]})]});
+  const doc = new Document({creator: 'CQI', title: `${m.titulo} – ${m.up} – ${m.periodoTxt}`,
+    styles: {default: {document: {run: {font: 'Arial', size: 18}}},
+      paragraphStyles: [{id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: {font: 'Arial', size: 26, bold: true, color: cor}, paragraph: {spacing: {before: 280, after: 120}, keepNext: true}}]},
+    sections: [{properties: {page: {size: {width: 11906, height: 16838, orientation: PageOrientation.LANDSCAPE}, margin: {top: 1000, bottom: 800, left: 720, right: 720, header: 400, footer: 400}}},
+      headers: {default: header}, footers: {default: footer}, children: filhos}]});
+  return Packer.toBlob(doc);
+}
+
+/* ---------- PDF ---------- */
+async function escreverPDF(m) {
+  await carregarScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js', () => window.jspdf && window.jspdf.jsPDF);
+  await carregarScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js', () => window.jspdf && window.jspdf.jsPDF.API.autoTable);
+  const {jsPDF} = window.jspdf;
+  const doc = new jsPDF({orientation: 'landscape', unit: 'mm', format: 'a4', compress: true});
+  // a fonte padrão do PDF cobre os acentos do português; troca só símbolos que ela não tem
+  const tx = s => String(s ?? '').replace(/−/g, '-').replace(/X̄/g, 'Média').replace(/[  ]/g, ' ');
+  const rgb = h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  const COR = rgb(m.cor), PW = 297, PH = 210, ML = 12.7, MR = 12.7, MT = 27, MB = 16, LW = PW - ML - MR;
+  const pt = halfPts => halfPts / 2;   // tamanhos do Word estão em meios-pontos
+  let y = MT;
+  const nova = () => { doc.addPage(); y = MT; };
+  const garante = h => { if (y + h > PH - MB) nova(); };
+  for (const b of m.B) {
+    if (b.tipo === 'titulo') {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(...COR); doc.text(tx(b.t), ML, y + 5); y += 9;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(12); doc.setTextColor(28, 35, 48); doc.text(tx(b.sub), ML, y + 4); y += 9;
+    } else if (b.tipo === 'h1') {
+      garante(24); y += 5;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...COR); doc.text(tx(b.t), ML, y + 4);
+      doc.setDrawColor(...COR); doc.setLineWidth(0.5); doc.line(ML, y + 6.2, PW - MR, y + 6.2); y += 10;
+    } else if (b.tipo === 'p') {
+      const fs = pt(b.size || 18); y += (b.before || 0) / 56.7;
+      doc.setFontSize(fs);
+      const cor = b.color ? rgb(b.color) : [28, 35, 48];
+      // texto corrido com trechos em negrito: monta linha a linha
+      let x = ML; const lh = fs * 0.42 + 1.2; garante(lh + (b.keepNext ? 25 : 0));
+      for (const r of b.runs) {
+        doc.setFont('helvetica', r.bold ? 'bold' : 'normal'); doc.setTextColor(...cor);
+        const palavras = tx(r.t).split(/(\s+)/);
+        for (const w of palavras) {
+          if (!w) continue;
+          if (!w.trim() && x === ML) continue;              // não começa linha com espaço
+          const ww = doc.getTextWidth(w);
+          if (x + ww > PW - MR && w.trim()) { y += lh; garante(lh); x = ML; }
+          doc.text(w, x, y + fs * 0.35); x += ww;
+        }
+      }
+      y += lh + (b.after ?? 80) / 56.7;
+    } else if (b.tipo === 'tabela') {
+      const tot = b.cols.reduce((a, c) => a + c.w, 0), cw = {};
+      b.cols.forEach((c, i) => cw[i] = {cellWidth: c.w * LW / tot, halign: c.n ? 'right' : 'left'});
+      doc.autoTable({startY: y, margin: {left: ML, right: MR, top: MT, bottom: MB}, theme: 'grid', tableWidth: LW,
+        head: [b.cols.map(c => tx(c.t))], body: b.linhas.map(l => l.cells.map(tx)), columnStyles: cw,
+        styles: {font: 'helvetica', fontSize: pt(b.size || 16), cellPadding: 1.2, lineColor: [201, 206, 214], lineWidth: 0.15, textColor: [28, 35, 48], valign: 'middle', overflow: 'linebreak'},
+        headStyles: {fillColor: COR, textColor: 255, fontStyle: 'bold'},
+        alternateRowStyles: {fillColor: [247, 248, 250]},
+        rowPageBreak: 'avoid',
+        didParseCell: d => {
+          if (d.section !== 'body') return;
+          const l = b.linhas[d.row.index], c = (l.cores || [])[d.column.index];
+          if (c) d.cell.styles.textColor = rgb(c);
+          if (l.fill) d.cell.styles.fillColor = rgb(l.fill);
+        }});
+      y = doc.lastAutoTable.finalY + 3;
+    } else if (b.tipo === 'grafico') {
+      const w = LW, h = w * b.png.H / b.png.W;
+      garante(h + 9);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...COR); doc.text(tx(b.t), ML, y + 4);
+      const wt = doc.getTextWidth(tx(b.t));
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(103, 112, 131); doc.text(tx('   ' + b.sub), ML + wt, y + 4);
+      doc.addImage(b.png.bytes, 'PNG', ML, y + 6, w, h, undefined, 'FAST'); y += h + 10;
+    } else if (b.tipo === 'linhas') {
+      garante(b.n * 9);
+      doc.setDrawColor(154, 161, 173); doc.setLineWidth(0.2);
+      for (let k = 0; k < b.n; k++) { y += 8; doc.line(ML, y, PW - MR, y); }
+      y += 4;
+    } else if (b.tipo === 'assinaturas') {
+      garante(45); y += 22;
+      const wA = LW * 0.42, xs = [ML, PW - MR - wA];
+      b.itens.forEach(([tit, nome, cargo], i) => {
+        const x = xs[i], cx = x + wA / 2;
+        doc.setDrawColor(28, 35, 48); doc.setLineWidth(0.3); doc.line(x, y, x + wA, y);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(28, 35, 48); doc.text(tx(nome || ' '), cx, y + 5, {align: 'center'});
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(tx(cargo || ' '), cx, y + 9.5, {align: 'center'});
+        doc.setFontSize(8); doc.setTextColor(103, 112, 131); doc.text(tx(tit), cx, y + 13.5, {align: 'center'});
+        doc.setFontSize(9); doc.setTextColor(28, 35, 48); doc.text('Data: ____/____/________', cx, y + 19.5, {align: 'center'});
+      });
+      y += 24;
+    }
+  }
+  // cabeçalho e rodapé em todas as páginas
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i);
+    let xl = ML;
+    if (m.logo) { const h = 12.7, w = m.up === 'BP' ? 31.2 : 15.1; doc.addImage(m.logo, 'PNG', ML, 7, w, h); xl = ML + w + 4; }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...COR); doc.text(tx(m.upTitulo + '  ·  Controle Interno de Qualidade'), xl, 17.5);
+    doc.setDrawColor(...COR); doc.setLineWidth(0.4); doc.line(ML, 21, PW - MR, 21);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(103, 112, 131);
+    doc.text(tx(`${m.titulo} · ${m.periodoTxt} · emitido em ${m.emit}    Página ${i} de ${n}`), PW - MR, PH - 7, {align: 'right'});
+  }
+  doc.setProperties({title: tx(`${m.titulo} – ${m.up} – ${m.periodoTxt}`), creator: 'CQI'});
+  return doc.output('blob');
+}
+
 /* ---- Reset de dados por unidade (ou de todas) ---- */
 function renderReset() {
   const sel = $('#rsEscopo'); const atual = sel.value;
