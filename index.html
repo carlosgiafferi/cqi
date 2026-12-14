@@ -89,7 +89,7 @@ dialog .rod{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:
 .cfg td input{width:100%;min-width:60px;padding:4px 6px;font-size:13px}
 .cfg td input.w-s{min-width:70px;max-width:90px}
 pre.code{background:#0f1a24;color:#d6e2ee;padding:12px;border-radius:8px;max-height:320px;overflow:auto;font-size:12px}
-.modos{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.modos{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
 .modo{border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer}
 .modo.sel{border-color:var(--accent);background:var(--accent-2)}
 .modo h3{margin:0 0 4px;font-size:14px}
@@ -217,8 +217,9 @@ ol.passos li{margin-bottom:6px}
   <div class="card">
     <h2>Onde ficam os registros</h2>
     <div class="modos" id="bModos">
-      <div class="modo" data-modo="gas"><h3>Google Drive (Apps Script)</h3><div class="muted peq">Recomendado. Um script do Google grava os .txt numa pasta do Drive. Login institucional, trava contra gravações simultâneas e cópia de segurança da configuração.</div></div>
-      <div class="modo" data-modo="pasta"><h3>Pasta sincronizada</h3><div class="muted peq">OneDrive, Google Drive para computador ou Dropbox. O navegador grava direto na pasta e o aplicativo de sincronização leva para a nuvem. Chrome ou Edge.</div></div>
+      <div class="modo" data-modo="onedrive"><h3>OneDrive for Business / SharePoint</h3><div class="muted peq">Grava direto na nuvem do Microsoft 365, com login institucional. Funciona em qualquer navegador, sem o aplicativo de sincronização. Precisa de um registro de aplicativo no Entra ID, feito pela TI.</div></div>
+      <div class="modo" data-modo="gas"><h3>Google Drive (Apps Script)</h3><div class="muted peq">Um script do Google grava os .txt numa pasta do Drive. Login institucional, trava contra gravações simultâneas e cópia de segurança da configuração.</div></div>
+      <div class="modo" data-modo="pasta"><h3>Pasta sincronizada</h3><div class="muted peq">OneDrive for Business, Google Drive para computador ou Dropbox, já sincronizados no computador. Não depende da TI. O navegador grava direto na pasta e o aplicativo de sincronização leva para a nuvem. Chrome ou Edge.</div></div>
       <div class="modo" data-modo="local"><h3>Somente este navegador</h3><div class="muted peq">Para testar. Os dados ficam no navegador desta máquina e não são compartilhados.</div></div>
     </div>
   </div>
@@ -401,12 +402,124 @@ const GasBackend = {
   async gravar(n, texto) { await this.chamar({action: 'gravar', nome: n, texto}); }
 };
 
+/* ---- OneDrive for Business / SharePoint via Microsoft Graph ---- */
+const GRAPH = 'https://graph.microsoft.com/v1.0';
+const OneDriveBackend = {
+  nome: 'OneDrive for Business', app: null, conta: null, escopos: ['User.Read', 'Files.ReadWrite.All'],
+  async carregarMsal() {
+    if (window.msal) return;
+    await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js';
+      sc.onload = res; sc.onerror = () => rej(new Error('Não foi possível carregar a biblioteca de login da Microsoft')); document.head.appendChild(sc); });
+  },
+  async iniciar() {
+    if (location.protocol === 'file:') throw new Error('No modo OneDrive o HTML precisa estar publicado em um endereço https (veja Armazenamento)');
+    if (!S.set.odClientId) throw new Error('Informe o ID do aplicativo (Entra ID) na aba Armazenamento');
+    await this.carregarMsal();
+    if (!this.app) {
+      this.app = new msal.PublicClientApplication({auth: {clientId: S.set.odClientId, authority: 'https://login.microsoftonline.com/' + (S.set.odTenant || 'organizations'), redirectUri: location.origin + location.pathname},
+        cache: {cacheLocation: 'localStorage'}});
+      await this.app.initialize();
+      const r = await this.app.handleRedirectPromise(); if (r) this.conta = r.account;
+    }
+    this.conta = this.conta || this.app.getAllAccounts()[0] || null;
+  },
+  async token(interativo) {
+    await this.iniciar();
+    if (this.conta) {
+      try { return (await this.app.acquireTokenSilent({scopes: this.escopos, account: this.conta})).accessToken; }
+      catch (e) { if (!interativo) throw new Error('LOGIN'); }
+    }
+    if (!interativo) throw new Error('LOGIN');
+    const r = await this.app.loginPopup({scopes: this.escopos, prompt: 'select_account'});
+    this.conta = r.account; return r.accessToken;
+  },
+  async entrar() { await this.token(true); },
+  async sair() { if (this.app && this.conta) { const c = this.conta; this.conta = null; await this.app.logoutPopup({account: c}); } },
+  async g(caminho, opt = {}) {
+    const t = await this.token(false);
+    return fetch(caminho.startsWith('http') ? caminho : GRAPH + caminho, {...opt, headers: {Authorization: 'Bearer ' + t, ...(opt.headers || {})}});
+  },
+  async ping() {
+    await this.token(false);
+    S.usuario = this.conta.username || '';
+    if (!S.set.odDrive || !S.set.odItem) await this.resolverPasta();
+    return true;
+  },
+  async resolverPasta() {
+    if (!S.set.odPastaUrl) throw new Error('Informe o link da pasta do OneDrive/SharePoint');
+    const b64 = btoa(unescape(encodeURIComponent(S.set.odPastaUrl.trim()))).replace(/=+$/, '').replace(/\//g, '_').replace(/\+/g, '-');
+    const r = await this.g('/shares/u!' + b64 + '/driveItem?$select=id,name,folder,parentReference');
+    if (!r.ok) throw new Error(`Pasta não encontrada ou sem permissão (${r.status})`);
+    const j = await r.json();
+    if (!j.folder) throw new Error('O link informado não é de uma pasta');
+    S.set.odDrive = j.parentReference.driveId; S.set.odItem = j.id; S.set.odPastaNome = j.name; salvarSettings();
+  },
+  base() { return `/drives/${S.set.odDrive}/items/${S.set.odItem}`; },
+  caminho(n) { return `${this.base()}:/${encodeURIComponent(n)}:`; },
+  fisico(n) {   // cada usuário grava o próprio arquivo mensal: o OneDrive não tem "anexar", então isso evita que um sobrescreva o outro
+    const u = (S.usuario || 'usuario').split('@')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_').slice(0, 40);
+    return n.startsWith(RES_PREFIX) ? n.replace(/\.txt$/, `__${u}.txt`) : n;
+  },
+  async listar(prefix) {
+    let url = this.base() + '/children?$select=name,file&$top=999'; const out = [];
+    while (url) {
+      const r = await this.g(url); if (!r.ok) throw new Error(`Erro ao listar a pasta (${r.status})`);
+      const j = await r.json();
+      out.push(...j.value.filter(x => x.file && x.name.startsWith(prefix) && x.name.endsWith('.txt')).map(x => x.name));
+      url = j['@odata.nextLink'] || null;
+    }
+    return out;
+  },
+  async lerItem(n) {   // devolve {texto, etag} ou null
+    const m = await this.g(this.caminho(n) + '?$select=id,eTag');
+    if (m.status === 404) return null;
+    if (!m.ok) throw new Error(`Erro ao ler ${n} (${m.status})`);
+    const meta = await m.json();
+    const r = await this.g(this.caminho(n) + '/content');
+    if (!r.ok) throw new Error(`Erro ao ler ${n} (${r.status})`);
+    return {texto: await r.text(), etag: meta.eTag};
+  },
+  async ler(n) { const x = await this.lerItem(n); return x ? x.texto : null; },
+  async lerVarios(nomes) {
+    const out = {}; let i = 0;
+    const trab = async () => { while (i < nomes.length) { const n = nomes[i++]; out[n] = await this.ler(n); } };
+    await Promise.all(Array.from({length: Math.min(6, nomes.length)}, trab));
+    return out;
+  },
+  async put(n, texto, etag) {
+    return this.g(this.caminho(n) + '/content', {method: 'PUT', headers: {'Content-Type': 'text/plain; charset=utf-8', ...(etag ? {'If-Match': etag} : {})}, body: texto});
+  },
+  async anexar(n, cab, texto) {
+    const f = this.fisico(n);
+    for (let tent = 0; tent < 4; tent++) {
+      const atual = await this.lerItem(f);
+      let base = atual ? atual.texto : cab + '\n';
+      if (base && !base.endsWith('\n')) base += '\n';
+      const r = await this.put(f, base + texto, atual && atual.etag);
+      if (r.ok) return;
+      if (r.status !== 412) throw new Error(`Erro ao gravar ${f} (${r.status})`);
+      await new Promise(ok => setTimeout(ok, 400 + Math.random() * 600));   // outra aba gravou ao mesmo tempo: relê e tenta de novo
+    }
+    throw new Error('Não foi possível gravar após várias tentativas');
+  },
+  async gravar(n, texto) {
+    const atual = await this.lerItem(n);
+    if (atual) {
+      const d = new Date(), ts = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+      await this.put(`cqi_backup_${ts}_${n}`, atual.texto);
+    }
+    const r = await this.put(n, texto);
+    if (!r.ok) throw new Error(`Erro ao gravar ${n} (${r.status})`);
+  }
+};
+
 function escolherBackend() {
   if (DENTRO_APPS_SCRIPT) S.set.modo = 'gas';
-  S.backend = {local: LocalBackend, pasta: PastaBackend, gas: GasBackend}[S.set.modo] || LocalBackend;
+  S.backend = {local: LocalBackend, pasta: PastaBackend, gas: GasBackend, onedrive: OneDriveBackend}[S.set.modo] || LocalBackend;
 }
 function conta() {
   if (S.set.modo === 'gas') return S.usuario || 'google';
+  if (S.set.modo === 'onedrive') return S.usuario || 'microsoft';
   if (S.set.modo === 'pasta') return nomeEstacao();
   return 'navegador';
 }
@@ -445,6 +558,7 @@ async function carregar() {
   } catch (e) {
     S.pronto = false; S.config = []; S.registros = []; S.pontos = []; S.porId = new Map(); S.regras = {...REGRAS_PADRAO};
     if (e.message === 'PERMISSAO') setConexao('err', 'Pasta precisa ser reautorizada (aba Armazenamento)');
+    else if (e.message === 'LOGIN') setConexao('err', 'Entre com a conta Microsoft (aba Armazenamento)');
     else setConexao('err', 'Erro: ' + e.message);
     console.error(e);
   } finally {
@@ -470,7 +584,7 @@ async function anexarRegistros(regs) {
   atualizarConexao();
 }
 function atualizarConexao() {
-  setConexao('on', `${S.backend.nome}${S.set.modo === 'gas' && S.usuario ? ' · ' + S.usuario : ''} · ${S.pontos.length.toLocaleString('pt-BR')} resultados`);
+  setConexao('on', `${S.backend.nome}${(S.set.modo === 'gas' || S.set.modo === 'onedrive') && S.usuario ? ' · ' + S.usuario : ''} · ${S.pontos.length.toLocaleString('pt-BR')} resultados`);
 }
 
 /* =====================================================================
@@ -1152,6 +1266,26 @@ function renderBase() {
       <div class="linha"><label class="f" style="flex:1;min-width:320px">URL do App da Web (/exec)<input id="bUrl" value="${esc(S.set.gasUrl)}" placeholder="https://script.google.com/macros/s/.../exec"></label>
       <label class="f">Chave<input id="bChave" type="password" value="${esc(S.set.gasChave)}"></label><button class="prim" id="bTestar">Salvar e conectar</button></div>
       <details style="margin-top:10px"><summary>Ver código do Apps Script (Code.gs)</summary><button id="bCopiar" style="margin:6px 0">Copiar</button><pre class="code">${esc(CODE_GS)}</pre></details>`;
+  } else if (S.set.modo === 'onedrive') {
+    const od = OneDriveBackend;
+    P.innerHTML = `<h2>OneDrive for Business / SharePoint</h2>
+      ${location.protocol === 'file:' ? '<div class="aviso erro">Este HTML está aberto como arquivo local. O login da Microsoft só funciona com a página publicada em um endereço https (veja o passo 2).</div>' : ''}
+      <ol class="passos">
+        <li>Crie a pasta da base no OneDrive ou numa biblioteca do SharePoint (ex.: <i>CQI - Base</i>) e compartilhe com a equipe, com permissão de edição.</li>
+        <li>Publique este HTML num endereço https da instituição (servidor interno, Azure Static Web Apps etc.). Endereço atual: <code>${esc(location.origin + location.pathname)}</code></li>
+        <li>A TI registra um aplicativo no <b>Microsoft Entra ID</b>: tipo <i>Aplicativo de página única (SPA)</i>, URI de redirecionamento = o endereço do passo 2, permissões delegadas do Microsoft Graph <code>User.Read</code> e <code>Files.ReadWrite.All</code> (com consentimento do administrador, se o tenant exigir). A TI informa o <i>ID do aplicativo (cliente)</i> e o <i>ID do diretório (locatário)</i>.</li>
+        <li>Preencha abaixo, cole o link de compartilhamento da pasta e clique em <b>Entrar</b>.</li>
+      </ol>
+      <div class="linha">
+        <label class="f">ID do aplicativo (cliente)<input id="odCli" value="${esc(S.set.odClientId || '')}" style="width:300px"></label>
+        <label class="f">ID do locatário (tenant)<input id="odTen" value="${esc(S.set.odTenant || '')}" placeholder="opcional" style="width:300px"></label>
+      </div>
+      <div class="linha" style="margin-top:8px">
+        <label class="f" style="flex:1;min-width:320px">Link da pasta (Copiar link no OneDrive/SharePoint)<input id="odUrl" value="${esc(S.set.odPastaUrl || '')}" placeholder="https://empresa-my.sharepoint.com/:f:/g/personal/..."></label>
+        <button class="prim" id="odEntrar">Entrar e conectar</button><button id="odSair">Sair</button>
+      </div>
+      <p class="peq muted" style="margin-top:8px">${od.conta ? `Conectado como <b>${esc(od.conta.username)}</b>` : 'Não conectado'}${S.set.odPastaNome ? ` · pasta <b>${esc(S.set.odPastaNome)}</b>` : ''}.
+        Cada pessoa grava o próprio arquivo mensal (<code>cqi_resultados_AAAA-MM__usuario.txt</code>) e o programa lê os de todos, porque o OneDrive não permite que dois usuários acrescentem linhas no mesmo arquivo com segurança.</p>`;
   } else if (S.set.modo === 'pasta') {
     P.innerHTML = `<h2>Pasta sincronizada (OneDrive / Google Drive / Dropbox)</h2>
       <p class="muted">Escolha uma pasta que esteja dentro do OneDrive, do Google Drive para computador ou do Dropbox, compartilhada entre as estações. Cada estação grava seu próprio arquivo mensal (<code>cqi_resultados_AAAA-MM__estacao.txt</code>) e lê o de todas — assim a sincronização nunca gera conflito. Funciona no Chrome e no Edge; o navegador pede autorização da pasta a cada sessão.</p>
@@ -1170,6 +1304,14 @@ function renderBase() {
   on('#bReaut', async () => { try { if (await PastaBackend.reautorizar()) carregar(); } catch (e) { toast(e.message, true); } });
   const est = $('#bEst'); if (est) est.onchange = () => { S.set.estacao = est.value.trim(); salvarSettings(); };
   on('#bExemplo', carregarExemplo);
+  on('#odEntrar', async () => {
+    const cli = $('#odCli').value.trim(), ten = $('#odTen').value.trim(), url = $('#odUrl').value.trim();
+    if (cli !== S.set.odClientId || ten !== S.set.odTenant) OneDriveBackend.app = null;
+    if (url !== S.set.odPastaUrl) { S.set.odDrive = ''; S.set.odItem = ''; S.set.odPastaNome = ''; }
+    Object.assign(S.set, {odClientId: cli, odTenant: ten, odPastaUrl: url}); salvarSettings();
+    try { await OneDriveBackend.entrar(); await carregar(); renderBase(); } catch (e) { toast(e.message, true, 6000); }
+  });
+  on('#odSair', async () => { try { await OneDriveBackend.sair(); } catch (e) {} carregar(); renderBase(); });
   on('#bApagar', () => { if (!confirm('Apagar todos os dados CQI deste navegador?')) return; Object.keys(localStorage).filter(k => k.startsWith('cqi_f:')).forEach(k => localStorage.removeItem(k)); carregar(); });
   on('#bExportar', async () => { for (const n of await LocalBackend.listar('cqi_')) baixar(n, await LocalBackend.ler(n)); });
   if (DENTRO_APPS_SCRIPT) $$('#bModos .modo').forEach(m => m.style.opacity = m.dataset.modo === 'gas' ? 1 : .4);
@@ -1200,6 +1342,8 @@ async function carregarExemplo() {
    Início
    ===================================================================== */
 (async function iniciar() {
+  // janela de login da Microsoft (popup) volta para esta página: não inicializa o programa nela
+  if (window.opener && window.opener !== window && /(code|error)=/.test(location.hash + location.search)) { document.body.innerHTML = '<p style="padding:20px">Concluindo login…</p>'; return; }
   if (DENTRO_APPS_SCRIPT) S.set.modo = 'gas';
   await carregar();
   if (!S.pronto || (!S.config.length && S.set.modo === 'local')) irPara('base'); else irPara('painel');
