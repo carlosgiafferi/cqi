@@ -177,6 +177,10 @@ ol.passos li{margin-bottom:6px}
   main{padding:0} .card{border:0;padding:0;break-inside:avoid}
   section{display:none!important} section.ativo{display:block!important}
 }
+#cTab th:last-child, #cTab td:last-child { position: sticky; right: 0; width: 104px; min-width: 104px; background: var(--card); z-index: 1; }
+#cTab th:nth-last-child(2), #cTab td:nth-last-child(2) { position: sticky; right: 104px; width: 56px; min-width: 56px; text-align: center; background: var(--card); box-shadow: -6px 0 8px -6px rgba(0,0,0,.18); z-index: 1; }
+#cTab thead th:last-child, #cTab thead th:nth-last-child(2) { z-index: 2; }
+#cTab tr[style*="accent-2"] td:last-child, #cTab tr[style*="accent-2"] td:nth-last-child(2) { background: var(--accent-2); }
 </style>
 </head>
 <body>
@@ -378,7 +382,6 @@ ol.passos li{margin-bottom:6px}
       <label class="f">Buscar<input type="text" id="cBusca" placeholder="código ou nome"></label>
       <button id="cNovo">+ Adicionar linha</button>
       <button id="cPadrao">Carregar lista de testes</button>
-      <button id="cSelModo">Selecionar…</button>
       <button class="prim" id="cSalvar">Salvar cadastro</button>
     </div>
     <div class="aviso info peq">Cada resultado guarda a média, o DP e o lote vigentes no momento do lançamento. Para trocar de lote, use o <b>Cadastrar lote de controle</b> acima: o histórico anterior continua correto. <b>Início</b> é a data em que o lote foi cadastrado (em itálico, quando estimada pelo primeiro resultado com esse lote).</div>
@@ -2121,21 +2124,21 @@ function renderCfgTab() {
   const eq = $('#cEquip').value, q = $('#cBusca').value.trim().toLowerCase();
   const linhas = S.config.map((c, i) => [c, i]).filter(([c]) => (!eq || c.equipamento === eq) && (!q || (c.codigo + ' ' + c.analito).toLowerCase().includes(q)));
   const sm = !!S.cfgSel; S.cfgVis = linhas.map(([c]) => c);
-  $('#cTab').innerHTML = `<thead><tr>${sm ? '<th></th>' : ''}${CFG_EDIT.map(([, l]) => `<th>${l}</th>`).join('')}<th>CV alvo</th><th>Ativo</th><th></th></tr></thead><tbody>
-    ${linhas.map(([c, i]) => `<tr data-i="${i}" style="${(sm && S.cfgSel.has(c)) || (S.cfgDestaque && S.cfgDestaque.has(c)) ? 'background:var(--accent-2)' : ''}">${sm ? `<td><input type="checkbox" data-sel ${S.cfgSel.has(c) ? 'checked' : ''} style="width:auto;transform:scale(1.2)"></td>` : ''}${CFG_EDIT.map(([k]) => k === 'lote' ? `<td title="Para trocar o lote, use Cadastrar lote de controle"><b>${esc(c.lote) || '<span class=muted>—</span>'}</b></td>`
+  $('#cTab').innerHTML = `<thead><tr>${CFG_EDIT.map(([, l]) => `<th>${l}</th>`).join('')}<th>CV alvo</th><th>Ativo</th><th style="text-align:center"><button class="peq" id="cSelModo" style="white-space:nowrap;padding:4px 9px;font-size:12px;${sm ? 'border-color:var(--accent);color:var(--accent);font-weight:600' : ''}">${sm ? 'Cancelar' : 'Selecionar…'}</button></th></tr></thead><tbody>
+    ${linhas.map(([c, i]) => `<tr data-i="${i}" style="${(sm && S.cfgSel.has(c)) || (S.cfgDestaque && S.cfgDestaque.has(c)) ? 'background:var(--accent-2)' : ''}">${CFG_EDIT.map(([k]) => k === 'lote' ? `<td title="Para trocar o lote, use Cadastrar lote de controle"><b>${esc(c.lote) || '<span class=muted>—</span>'}</b></td>`
       : k === 'inicio' ? `<td class="peq" style="white-space:nowrap">${(i0 => i0 ? (i0.est ? `<i title="Estimada pelo primeiro resultado com este lote">${brData(i0.d)}</i>` : brData(i0.d)) : '<span class=muted>—</span>')(inicioLote(c))}</td>`
       : `<td><input data-k="${k}" ${k === 'validade' ? 'type="date"' : ''} class="${NUMCOLS.includes(k) ? 'w-s' : ''}" value="${esc(NUMCOLS.includes(k) ? (isFinite(c[k]) ? String(c[k]).replace('.', ',') : '') : c[k])}"></td>`).join('')}
       <td class="n peq">${isFinite(c.dp / c.media) ? fmt(c.dp / c.media * 100, 2) + '%' : ''}</td>
-      <td><input type="checkbox" data-k="ativo" ${c.ativo ? 'checked' : ''} style="width:auto"></td><td>${sm ? '' : '<button class="perigo peq" data-del>✕</button>'}</td></tr>`).join('')}</tbody>`;
+      <td><input type="checkbox" data-k="ativo" ${c.ativo ? 'checked' : ''} style="width:auto"></td><td style="text-align:center"><input type="checkbox" data-sel ${sm ? '' : 'disabled title="Clique em Selecionar… para marcar"'} ${sm && S.cfgSel.has(c) ? 'checked' : ''} style="width:auto;transform:scale(1.2);${sm ? 'cursor:pointer' : 'opacity:.35;cursor:not-allowed'}"></td></tr>`).join('')}</tbody>`;
   atualizarSelBar();
 }
 function atualizarSelBar() {
-  const on = !!S.cfgSel; $('#cSelBar').style.display = on ? '' : 'none'; $('#cSelModo').style.display = on ? 'none' : '';
+  const on = !!S.cfgSel; $('#cSelBar').style.display = on ? '' : 'none';
   if (!on) return; const n = S.cfgSel.size;
   $('#cSelN').textContent = n === 1 ? '1 selecionado' : `${n} selecionados`;
   $('#cSelApagar').disabled = !n; $('#cSelApagar').textContent = n ? `Apagar selecionados (${n})` : 'Apagar selecionados';
 }
-$('#cSelModo').onclick = () => { S.cfgSel = new Set(); renderCfgTab(); };
+$('#cTab').addEventListener('click', e => { if (e.target.id === 'cSelModo') { S.cfgSel = S.cfgSel ? null : new Set(); renderCfgTab(); } });
 $('#cSelSair').onclick = () => { S.cfgSel = null; renderCfgTab(); };
 $('#cSelTodos').onclick = () => { (S.cfgVis || []).forEach(c => S.cfgSel.add(c)); renderCfgTab(); };
 $('#cSelNenhum').onclick = () => { S.cfgSel.clear(); renderCfgTab(); };
