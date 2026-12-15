@@ -68,6 +68,11 @@ tr.click{cursor:pointer} tr.click:hover td{background:#f7fafa}
 .chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11.5px;font-weight:600;white-space:nowrap}
 .chip.OK{background:var(--ok-bg);color:var(--ok)}
 .chip.ALERTA{background:var(--warn-bg);color:var(--warn)}
+.chip.PARALELO{background:#e8f0fc;color:#2f6fd6}
+.grade tr.par td{background:#f3f7fe;border-top:none}
+.grade tr.par td:first-child{padding-left:22px}
+.par-card{border:1px solid #c9daf6;border-radius:12px;padding:12px 14px;margin-top:10px;background:#f7faff}
+.par-card table td,.par-card table th{padding:5px 8px}
 .chip.REJEITADO{background:var(--bad-bg);color:var(--bad)}
 .chip.EXCLUIDO{background:#eceef1;color:var(--grey)}
 .chip.info{background:var(--accent-2);color:var(--accent)}
@@ -381,10 +386,15 @@ ol.passos li{margin-bottom:6px}
     <h2>Analitos, níveis e valores-alvo <span class="upNome"></span></h2>
     <div class="linha" style="margin-bottom:10px;align-items:flex-end">
       <label class="f" style="min-width:420px">Lote em reserva<select id="cLoteSel"></select></label>
+      <div class="peq" style="display:flex;flex-direction:column;gap:3px;padding-bottom:2px">
+        <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="radio" name="modoAtiv" value="agora" checked style="width:auto"> Trocar agora</label>
+        <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="radio" name="modoAtiv" value="paralelo" style="width:auto"> Rodar em paralelo por <input type="number" id="cNPar" min="2" max="60" style="width:62px;padding:2px 6px"> corridas</label>
+      </div>
       <button class="prim" id="cAtivar">Ativar</button>
       <button class="peq" id="cDescartar" title="Tirar o lote da reserva sem usar">Descartar</button>
       <span class="peq muted" id="cLoteInfo"></span>
     </div>
+    <div id="cParalelo"></div>
     <div class="linha" style="margin-bottom:10px">
       <label class="f">Equipamento<select id="cEquip"></select></label>
       <label class="f">Buscar<input type="text" id="cBusca" placeholder="código ou nome"></label>
@@ -564,7 +574,8 @@ const nomeUP = c => { const u = UNIDADES.find(x => x[0] === c); return u ? `${u[
 const UP = () => S.set.unidade || '';
 function aplicarUP() {   // monta as visões da unidade selecionada; tudo o mais do programa trabalha só nelas
   S.config = (S.configTodos || []).filter(c => c.up === UP());
-  S.pontos = (S.pontosTodos || []).filter(p => p.up === UP());
+  S.pontos = (S.pontosTodos || []).filter(p => p.up === UP() && !p.paralelo);
+  S.pontosPar = (S.pontosTodos || []).filter(p => p.up === UP() && p.paralelo);
   prepararHistorico();
   avaliar(S.pontos); atualizarBadge();
 }
@@ -804,7 +815,7 @@ async function carregar() {
     S.pronto = true;
     atualizarConexao();
   } catch (e) {
-    S.pronto = false; S.config = []; S.configTodos = []; S.pontosTodos = []; S.registros = []; S.pontos = []; S.porId = new Map(); S.regras = {...REGRAS_PADRAO}; S.regrasBase = {...REGRAS_PADRAO}; S.histRegras = []; prepararHistorico();
+    S.pronto = false; S.config = []; S.configTodos = []; S.pontosTodos = []; S.registros = []; S.pontos = []; S.pontosPar = []; S.porId = new Map(); S.regras = {...REGRAS_PADRAO}; S.regrasBase = {...REGRAS_PADRAO}; S.histRegras = []; prepararHistorico();
     if (e.message === 'PERMISSAO') setConexao('err', 'Pasta precisa ser reautorizada (aba Armazenamento)');
     else if (e.message === 'LOGIN') setConexao('err', 'Entre com a conta Microsoft (aba Armazenamento)');
     else setConexao('err', 'Erro: ' + e.message);
@@ -851,8 +862,10 @@ function montarPontos() {
     else if (r.tipo === 'X') { p.excluido = true; p.motivoExcl = r.observacao; p.acoes.push(r); }
     else if (r.tipo === 'I') { p.excluido = false; p.motivoExcl = ''; p.acoes.push(r); }
   }
+  for (const p of m.values()) if (p.status_gravado === 'PARALELO') { p.paralelo = true; p.status = p.excluido ? 'EXCLUIDO' : 'PARALELO'; p.z = NaN; p.regras = []; }
   S.porId = m; S.pontosTodos = [...m.values()];
-  S.pontos = S.pontosTodos.filter(p => p.up === UP());
+  S.pontos = S.pontosTodos.filter(p => p.up === UP() && !p.paralelo);
+  S.pontosPar = S.pontosTodos.filter(p => p.up === UP() && p.paralelo);
   avaliar(S.pontos);
   atualizarBadge();
 }
@@ -956,7 +969,7 @@ function avaliar(pontos) {
     else p.status = 'OK';
   }
 }
-const statusTxt = s => ({OK: 'Aceito', ALERTA: 'Alerta', REJEITADO: 'Rejeitado', EXCLUIDO: 'Excluído'}[s] || s);
+const statusTxt = s => ({OK: 'Aceito', ALERTA: 'Alerta', REJEITADO: 'Rejeitado', EXCLUIDO: 'Excluído', PARALELO: 'Paralelo'}[s] || s);
 const chip = s => `<span class="chip ${s}">${statusTxt(s)}</span>`;
 const temAcao = p => p.acoes.some(a => a.tipo === 'A');
 function atualizarBadge() {
@@ -1025,7 +1038,7 @@ function preencherSelects() {
    analitos da corrida, lote, alvo, tendência, dispersão) e sugere condutas.
    Os textos das sugestões são editáveis na aba Assistente (cqi_sugestoes.txt).
    ===================================================================== */
-const LOTES_FILE = 'cqi_lotes.txt', LOTE_COLS = ['evento', 'id', 'registrado_em', 'up', 'equipamento', 'codigo', 'nivel', 'lote', 'validade', 'media', 'dp', 'usuario'];
+const LOTES_FILE = 'cqi_lotes.txt', LOTE_COLS = ['evento', 'id', 'registrado_em', 'up', 'equipamento', 'codigo', 'nivel', 'lote', 'validade', 'media', 'dp', 'usuario', 'n_corridas'];
 const SUG_FILE = 'cqi_sugestoes.txt', SUG_COLS = ['situacao', 'texto', 'up', 'atualizado_em', 'usuario'];
 const SITUACOES = {
   aleatorio: 'Erro aleatório (1-3s, R-4s)',
@@ -1515,6 +1528,14 @@ function renderLancar() {
       h += c ? `<td><input class="val" inputmode="decimal" data-niv="${esc(n)}" title="Alvo ${fmt(c.media, casas(c.dp))} ± ${fmt(c.dp, casas(c.dp))} (lote ${esc(c.lote || '—')})" placeholder="alvo ${fmt(c.media, casas(c.dp))}"><span class="z"></span></td>` : '<td class="muted">—</td>';
     }
     h += `<td class="regras peq"></td><td><textarea placeholder="Obrigatória se rejeitado"></textarea></td></tr>`;
+    const pars = lotesParalelo().filter(r => r.equipamento === eq && r.codigo === cod);
+    for (const lote of uniq(pars.map(r => r.lote))) {
+      const rs = pars.filter(r => r.lote === lote), N = +rs[0].n_corridas || 20;
+      h += `<tr class="par" data-cod="${esc(cod)}" data-par="${esc(lote)}"><td class="peq" style="color:#2f6fd6">↳ lote <b>${esc(lote)}</b> em paralelo</td><td></td>`;
+      for (const n of niveis) { const r = rs.find(x => x.nivel === n);
+        h += r ? `<td><input class="val" inputmode="decimal" data-niv="${esc(n)}" title="Lote ${esc(lote)} em paralelo: ${serieParalelo(r).length} de ${N} corridas" placeholder="${serieParalelo(r).length}/${N} corridas"><span class="z"></span></td>` : '<td></td>'; }
+      h += `<td class="regras peq"></td><td class="peq muted">Sem regras de Westgard: só acumula dados para a média e o DP do lote novo.</td></tr>`;
+    }
   }
   h += '</tbody>';
   $('#lGrade').innerHTML = cods.length ? h : '<tr><td class="muted">Nenhum analito ativo para este equipamento. Cadastre na aba Cadastro de Controles.</td></tr>';
@@ -1537,10 +1558,13 @@ function lerGrade() {
   const eq = $('#lEquip').value, data = $('#lData').value, hora = $('#lHora').value, corrida = $('#lCorrida').value.trim() || '1';
   const out = [];
   for (const tr of $$('#lGrade tr[data-cod]')) {
-    const cod = tr.dataset.cod, obs = $('textarea', tr).value.trim();
+    const cod = tr.dataset.cod, par = tr.dataset.par, obs = par ? '' : $('textarea', tr).value.trim();
     for (const inp of $$('input.val', tr)) {
       const v = num(inp.value); if (!inp.value.trim()) continue;
       const c = S.config.find(x => x.equipamento === eq && x.codigo === cod && x.nivel === inp.dataset.niv);
+      if (par) { out.push({tr, inp, invalido: !isFinite(v), obs: '', par: true, p: {
+        tipo: 'R', id: uid(), registrado_em: isoAgora(), up: UP(), data, hora, corrida, setor: c ? c.setor : '', equipamento: eq, codigo: cod, nivel: inp.dataset.niv, lote: par,
+        valor: v, media: NaN, dp: NaN, operador: $('#lOper').value.trim(), status: 'PARALELO', status_gravado: 'PARALELO', paralelo: true, z: NaN, regras: [], observacao: 'Lote em paralelo', conta: conta(), acoes: [], excluido: false}}); continue; }
       out.push({tr, inp, invalido: !isFinite(v), obs, p: {
         tipo: 'R', id: uid(), registrado_em: isoAgora(), up: UP(), data, hora, corrida, setor: c.setor, equipamento: eq, codigo: cod, nivel: c.nivel, lote: c.lote,
         valor: v, media: c.media, dp: c.dp, operador: $('#lOper').value.trim(), status: '', regras: '', observacao: obs, conta: conta(), acoes: [], excluido: false}});
@@ -1551,7 +1575,7 @@ function lerGrade() {
 function previaLancamento() {
   const eq = $('#lEquip').value, itens = lerGrade();
   const hist = S.pontos.filter(p => p.equipamento === eq);
-  const novos = itens.filter(i => !i.invalido).map(i => i.p);
+  const novosTodos = itens.filter(i => !i.invalido).map(i => i.p), novos = novosTodos.filter(p => !p.paralelo);
   avaliar(hist.concat(novos));
   for (const tr of $$('#lGrade tr[data-cod]')) { tr.classList.remove('rej', 'ale'); $('.regras', tr).textContent = ''; delete $('.regras', tr).dataset.r; $$('.z', tr).forEach(s => s.innerHTML = ''); }
   S.previa = novos;
@@ -1564,7 +1588,7 @@ function previaLancamento() {
     if (p.status === 'REJEITADO') it.tr.classList.add('rej'); else if (p.status === 'ALERTA' && !it.tr.classList.contains('rej')) it.tr.classList.add('ale');
     if (p.regras.length) { const r = $('.regras', it.tr); r.dataset.r = uniq((r.dataset.r ? r.dataset.r.split(' ') : []).concat(p.regras)).join(' ');
       r.innerHTML = `${esc(r.dataset.r)}<button class="bt-assist" title="Ver a leitura do assistente">💡</button>`; }
-    if (hist.some(q => q.codigo === p.codigo && q.nivel === p.nivel && q.data === p.data && q.corrida === p.corrida && !q.excluido)) dup.push(`${p.codigo} ${p.nivel}`);
+    if ((p.paralelo ? (S.pontosPar || []).filter(q => q.equipamento === eq && mesmoLote(q.lote, p.lote)) : hist).some(q => q.codigo === p.codigo && q.nivel === p.nivel && q.data === p.data && q.corrida === p.corrida && !q.excluido)) dup.push(`${p.codigo} ${p.nivel}${p.paralelo ? ' (paralelo)' : ''}`);
   }
   avaliar(hist);   // devolve o histórico ao estado real
   quaPosLancamento(novos);
@@ -1585,12 +1609,15 @@ $('#lSalvar').onclick = async () => {
   // ações corretivas também ficam como linha "A" para aparecerem no histórico de ações
   const acoes = itens.filter(i => i.obs && i.p.status === 'REJEITADO').map(i => ({...regsDe(i.p), tipo: 'A', registrado_em: isoAgora(), status: 'Ação corretiva', observacao: i.obs}));
   const btn = $('#lSalvar'); btn.disabled = true;
+  const parAntes = paralelosProntos();
   try {
     await anexarRegistros(regs.concat(acoes).map(limpo));
+    avisarParaleloPronto(parAntes);
     toast(`${regs.length} resultado(s) salvos`);
     const nRej = regs.filter(r => r.status === 'REJEITADO').length, nAle = regs.filter(r => r.status === 'ALERTA').length;
     Quali.ultimo = '';
-    if (!nRej && !nAle) comemorar(`<b>${FRASES_OK[Math.floor(Math.random() * FRASES_OK.length)]}</b><br>Os ${regs.length} resultado(s) desta corrida ficaram dentro do controle.`, [], true);
+    if ([...paralelosProntos()].some(([k, v]) => v && !parAntes.get(k))) {}   // o aviso de paralelo concluído tem prioridade
+    else if (!nRej && !nAle) comemorar(`<b>${FRASES_OK[Math.floor(Math.random() * FRASES_OK.length)]}</b><br>Os ${regs.length} resultado(s) desta corrida ficaram dentro do controle.`, [], true);
     else if (nRej) Quali.falar(`Salvei, mas ${nRej === 1 ? 'um resultado ficou rejeitado' : nRej + ' resultados ficaram rejeitados'}. A ação corretiva já está registrada; acompanhe as próximas corridas. 🤔`, [], {auto: true, tempo: 9000, humor: 'preocupado'});
     else if (!nRej) Quali.falar(`Corrida salva sem rejeição. Só ${nAle === 1 ? 'um alerta' : nAle + ' alertas'} de 1-2s para acompanhar. 👀`, [], {auto: true, tempo: 6000});
     $('#lCorrida').value = ''; $('#lLimpar').click(); renderLancar();
@@ -1802,12 +1829,22 @@ function renderLJ() {
       try { await salvarConfig(); toast('Alvo atualizado'); renderLJ(); } catch (e) { toast('Erro: ' + e.message, true); }
     };
   }
-  if (!niveis.length) box.innerHTML = '<div class="card muted">Sem pontos no período.</div>';
+  for (const r of lotesParalelo().filter(r => r.equipamento === eq && r.codigo === cod)) {
+    const serie = serieParalelo(r), N = +r.n_corridas || 20, st = estat(serie.map(p => p.valor)), d = casas(st.dp);
+    const card = document.createElement('div'); card.className = 'card'; card.style.borderColor = '#c9daf6';
+    card.innerHTML = `<h2>🧪 ${esc(cod)} · ${esc(r.nivel)} <span class="muted peq" style="font-weight:400">lote ${esc(r.lote)} em paralelo · ${serie.length} de ${N} corridas</span></h2>
+      <div class="stats"><span>n: <b>${st.n}</b></span><span>Média obtida: <b>${st.n ? fmt(st.media, d) : '—'}</b></span><span>DP: <b>${st.n >= 2 ? fmt(st.dp, d + 1) : '—'}</b></span><span>CV: <b>${st.n >= 2 ? fmt(st.cv, 2) + '%' : '—'}</b></span>
+        <span class="peq muted">Linhas calculadas com os próprios pontos do paralelo, sem regras de Westgard.</span></div><div class="lj"><div class="tip"></div></div>`;
+    box.appendChild(card);
+    desenharLJ($('.lj', card), serie.map(p => ({...p, media: st.n >= 2 ? st.media : NaN, dp: st.n >= 2 ? st.dp : NaN, status: 'PARALELO', regras: []})), {});
+  }
+  if (!niveis.length && !box.children.length) box.innerHTML = '<div class="card muted">Sem pontos no período.</div>';
   quaLJ(cod, leiturasLJ);
 }
 $('#gCharts').addEventListener('click', e => {
   const t = e.target.closest('[data-id]'); if (!t) return;
   const p = S.porId.get(t.dataset.id);
+  if (p && p.paralelo) return abrirPonto(t.dataset.id);
   // ponto fora da regra clicado no gráfico: o Carlinho vem para a frente e comenta
   const fala = p && t.tagName.toLowerCase() === 'circle' && !p.excluido && !S.set.mascoteMudo && !S.set.mascoteOculto;   // modo "só quando eu clicar": abre direto o ponto
   if (fala && p.status !== 'OK') carlinhoComenta(p);
@@ -1912,7 +1949,7 @@ function desenharLJ(el, arr, cfg) {
   // linha ligando os pontos válidos
   const ok = arr.map((p, i) => [p, i]).filter(([p]) => !p.excluido && isFinite(p.valor));
   s += `<polyline fill="none" stroke="#5b6b7d" stroke-width="1.1" points="${ok.map(([p, i]) => `${X(i)},${Y(p.valor)}`).join(' ')}"/>`;
-  const cor = {OK: '#2f7d4f', ALERTA: '#d69e2e', REJEITADO: '#c0392b', EXCLUIDO: '#9aa1ad'};
+  const cor = {OK: '#2f7d4f', ALERTA: '#d69e2e', REJEITADO: '#c0392b', EXCLUIDO: '#9aa1ad', PARALELO: '#2f6fd6'};
   let ultRot = -99, nivelRot = 0;
   arr.forEach((p, i) => {
     if (!isFinite(p.valor)) return;
@@ -1928,7 +1965,7 @@ function desenharLJ(el, arr, cfg) {
   el.insertAdjacentHTML('beforeend', s);
   el.insertAdjacentHTML('beforeend', `<div class="peq muted" style="display:flex;gap:16px;flex-wrap:wrap;margin-left:${ml}px">
     <span><span style="color:#2f7d4f">●</span> aceito</span><span><span style="color:#d69e2e">●</span> alerta</span><span><span style="color:#c0392b">●</span> rejeitado</span>
-    <span><span style="color:#c0392b">◯</span> rejeitado com ação registrada</span><span><span style="color:#9aa1ad">○</span> excluído</span>
+    <span><span style="color:#c0392b">◯</span> rejeitado com ação registrada</span><span><span style="color:#9aa1ad">○</span> excluído</span>${arr.some(p => p.status === 'PARALELO') ? '<span><span style="color:#2f6fd6">●</span> lote em paralelo</span>' : ''}
     ${isFinite(cfg.alvo_fab) && isFinite(cfg.lim_fab) ? '<span><span style="display:inline-block;width:14px;height:9px;background:#0d6b6b;opacity:.15"></span> faixa da bula</span>' : ''}
     <span>clique no ponto: o assistente comenta (e comemora os pontos dentro!)</span></div>`);
   const tip = $('.tip', el);
@@ -2037,7 +2074,8 @@ $('#penTab').addEventListener('click', e => { const t = e.target.closest('[data-
    ===================================================================== */
 const NOMES_REGRAS = {'1-2s': '1-2s (um ponto além de ±2 DP)', '1-3s': '1-3s (um ponto além de ±3 DP)', '2-2s': '2-2s (dois pontos além de 2 DP, mesmo lado)', 'R-4s': 'R-4s (amplitude > 4 DP na corrida)', '4-1s': '4-1s (quatro pontos além de 1 DP, mesmo lado)', 'Nx': 'Nx (N pontos do mesmo lado da média)', '7T': '7T (tendência de 7 pontos)'};
 function renderConfig() {
-  renderLote(); renderReserva(); renderCfgTab();
+  if (!$('#cNPar').value) $('#cNPar').value = S.set.nParalelo || 20;
+  renderLote(); renderReserva(); renderParalelo(); renderCfgTab();
 }
 /* ---- cadastro de lote ---- */
 const FRASES_LOTE_REPETIDO = [
@@ -2075,7 +2113,8 @@ function renderLote() {
       <label class="f">DP alvo<input type="text" data-kd="${j}" inputmode="decimal" style="width:90px"></label></div>`).join('') : '';
   const ini = l.map(inicioLote).filter(Boolean).sort((a, b) => a.d.localeCompare(b.d))[0];
   const resv = [...new Set(lotesReserva().filter(r => r.equipamento === eq && (!cod || r.codigo === cod)).map(r => r.lote))];
-  const resTxt = resv.length ? ` · <b style="color:var(--accent)">na reserva: ${esc(resv.join(', '))}</b>` : '';
+  const parv = [...new Set(lotesParalelo().filter(r => r.equipamento === eq && (!cod || r.codigo === cod)).map(r => r.lote))];
+  const resTxt = (resv.length ? ` · <b style="color:var(--accent)">na reserva: ${esc(resv.join(', '))}</b>` : '') + (parv.length ? ` · <b style="color:#2f6fd6">em paralelo: ${esc(parv.join(', '))}</b>` : '');
   $('#kInfo').innerHTML = (!l.length ? 'Nenhum analito cadastrado para este equipamento.'
     : cod ? `Lote atual: <b>${esc(lotes.join(', ') || '—')}</b>${l[0].validade ? ` · validade ${brData(l[0].validade)}` : ''}${ini ? ` · em uso desde ${brData(ini.d)}` : ''} · ${l.length} nível(is). Média e DP do lote novo podem ser preenchidos aqui ou depois, na tabela.`
     : `${new Set(l.map(c => c.codigo)).size} analito(s), ${l.length} linha(s) com todos os níveis · lote(s) atual(is): <b>${esc(lotes.join(', ') || '—')}</b>. Para vários analitos, a média e o DP do lote novo são preenchidos depois, na tabela.`) + resTxt;
@@ -2088,10 +2127,15 @@ const FRASES_LOTE_RESERVA = [
   'Lote na geladeira, prontinho para quando precisar. 🧊',
   'Reserva feita! É só clicar em Ativar no dia da troca. 🗓️'
 ];
-function lotesReserva() {   // reservas ainda não ativadas nem descartadas, da unidade atual
-  const fim = new Set((S.lotes || []).filter(r => r.evento !== 'R').map(r => r.id));
-  return (S.lotes || []).filter(r => r.evento === 'R' && !fim.has(r.id) && (r.up || UP_PADRAO) === UP());
+function estadoLotes() {   // último evento de cada linha de lote: R reserva, P paralelo, A ativado, X descartado
+  const ult = new Map(), reg = new Map();
+  for (const r of S.lotes || []) { if (r.evento === 'R') reg.set(r.id, r); ult.set(r.id, r); }
+  return [...reg.values()].filter(r => (r.up || UP_PADRAO) === UP()).map(r => ({...r, estado: ult.get(r.id).evento, n_corridas: ult.get(r.id).n_corridas || r.n_corridas, desde: ult.get(r.id).registrado_em}));
 }
+const lotesReserva = () => estadoLotes().filter(r => r.estado === 'R');
+const lotesParalelo = () => estadoLotes().filter(r => r.estado === 'P');
+function parDe(eq, cod, niv, lote) { return lotesParalelo().find(r => r.equipamento === eq && r.codigo === cod && r.nivel === niv && (!lote || mesmoLote(r.lote, lote))); }
+function serieParalelo(r) { return (S.pontosPar || []).filter(p => !p.excluido && p.equipamento === r.equipamento && p.codigo === r.codigo && p.nivel === r.nivel && mesmoLote(p.lote, r.lote)).sort(cmpPonto); }
 const mesmoLote = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
 async function anexarLotes(regs) {
   await S.backend.anexar(LOTES_FILE, LOTE_COLS.join('\t'), regs.map(r => linhaTSV({...r, media: numTxt(r.media), dp: numTxt(r.dp)}, LOTE_COLS)).join('\n') + '\n');
@@ -2105,7 +2149,7 @@ $('#kSalvar').onclick = async () => {
   if (val < hoje() && !confirm(`A validade informada (${brData(val)}) já passou. Cadastrar mesmo assim?`)) return;
   const alvo = linhasLote(); if (!alvo.length) return toast('Nenhum analito cadastrado para este equipamento', true);
   const res = lotesReserva();
-  const jaTem = c => mesmoLote(c.lote, lote) || res.some(r => r.equipamento === c.equipamento && r.codigo === c.codigo && r.nivel === c.nivel && mesmoLote(r.lote, lote));
+  const jaTem = c => mesmoLote(c.lote, lote) || lotesParalelo().some(r => r.equipamento === c.equipamento && r.codigo === c.codigo && r.nivel === c.nivel && mesmoLote(r.lote, lote)) || res.some(r => r.equipamento === c.equipamento && r.codigo === c.codigo && r.nivel === c.nivel && mesmoLote(r.lote, lote));
   const novos = alvo.filter(c => !jaTem(c)), repet = alvo.length - novos.length;
   const alvos = new Map(alvo.slice().sort((a, b) => a.nivel.localeCompare(b.nivel)).map((c, j) => [c, [num($(`[data-km="${j}"]`)?.value || ''), num($(`[data-kd="${j}"]`)?.value || '')]]));
   if (cod) for (const [c, [m, d]] of alvos) if (isFinite(m) !== isFinite(d) || (isFinite(d) && !(d > 0))) return toast(`${c.nivel}: informe média e DP juntos, com DP maior que zero (ou deixe os dois em branco)`, true);
@@ -2144,6 +2188,7 @@ $('#cLoteSel').onchange = () => renderReserva();
 $('#cAtivar').onclick = async () => {
   if (!S.pronto) return toast('Base não conectada', true);
   const rs = gruposReserva().get($('#cLoteSel').value); if (!rs) return;
+  if (($('input[name=modoAtiv]:checked') || {}).value === 'paralelo') return iniciarParalelo(rs);
   const pares = rs.map(r => [r, S.config.find(c => c.equipamento === r.equipamento && c.codigo === r.codigo && c.nivel === r.nivel)]).filter(([, c]) => c);
   if (!pares.length) return toast('Os analitos deste lote não estão mais no cadastro', true);
   const antigos = [...new Set(pares.map(([, c]) => c.lote).filter(Boolean))];
@@ -2169,6 +2214,86 @@ $('#cAtivar').onclick = async () => {
   }
   Quali.falar(sorteia(FRASES_LOTE_NOVO) + (faltam ? '<br><span class="peq">Só falta preencher a média e o DP do lote novo na tabela.</span>' : ''), [], {tempo: 6000, auto: true});
 };
+async function iniciarParalelo(rs) {
+  const N = Math.round(+$('#cNPar').value);
+  if (!(N >= 2 && N <= 60)) return toast('Informe o número de corridas do paralelo (2 a 60)', true);
+  const semCfg = rs.filter(r => !S.config.some(c => c.equipamento === r.equipamento && c.codigo === r.codigo && c.nivel === r.nivel));
+  if (semCfg.length === rs.length) return toast('Os analitos deste lote não estão mais no cadastro', true);
+  if (!confirm(`Rodar o lote ${rs[0].lote} em paralelo por ${N} corridas?\n\nO lote atual continua valendo na rotina. No Lançamento diário aparece uma linha extra para o lote novo; ao completar ${N} corridas, a média e o DP são calculados para você concluir a troca.`)) return;
+  S.set.nParalelo = N; salvarSettings();
+  try { await anexarLotes(rs.filter(r => !semCfg.includes(r)).map(r => ({...r, evento: 'P', registrado_em: isoAgora(), usuario: S.set.operador || S.usuario || '', n_corridas: N}))); } catch (e) { return toast('Erro: ' + e.message, true); }
+  renderReserva(); renderLote();
+  toast(`Lote ${rs[0].lote} em paralelo por ${N} corridas`);
+  Quali.falar(sorteia(FRASES_PARALELO).replace('{N}', N), [], {tempo: 7000, auto: true});
+}
+const FRASES_PARALELO = [
+  'Lote novo em período de experiência! 🧪 Daqui a {N} corridas a gente vê se ele merece a vaga.',
+  'Dois lotes lado a lado, igual estágio supervisionado. 👀 Faltam {N} corridas.',
+  'Paralelo iniciado! O lote antigo segura a rotina enquanto o novo aquece no banco. ⚽',
+  'Começou o test-drive do lote novo: {N} corridas e ele ganha média e DP próprios. 🚗'
+];
+const FRASES_PAR_PRONTO = [
+  'O lote {L} completou o paralelo! 🎓 Média e DP calculados, é só concluir a troca.',
+  'Formatura do lote {L}! 🎉 Já dá para concluir a troca no Cadastro de Controles.',
+  'Paralelo do lote {L} encerrado com sucesso. 📊 Os números estão esperando sua aprovação.'
+];
+function gruposParalelo() {
+  const m = new Map();
+  for (const r of lotesParalelo()) { const k = r.equipamento + '|' + r.lote; if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
+  return m;
+}
+function renderParalelo() {
+  const g = gruposParalelo(), box = $('#cParalelo');
+  if (!g.size) { box.innerHTML = ''; return; }
+  box.innerHTML = [...g].map(([k, rs], gi) => {
+    const N = +rs[0].n_corridas || 20;
+    const linhas = rs.slice().sort((a, b) => (a.codigo + a.nivel).localeCompare(b.codigo + b.nivel)).map(r => { const st = estat(serieParalelo(r).map(p => p.valor)); return {r, st}; });
+    const prontos = linhas.filter(x => x.st.n >= N).length;
+    return `<div class="par-card" data-pg="${esc(k)}">
+      <div class="linha" style="align-items:center;margin-bottom:6px"><b>🧪 Lote ${esc(rs[0].lote)} em paralelo</b><span class="peq muted">${esc(rs[0].equipamento)} · ${N} corridas · desde ${brData(String(rs[0].desde).slice(0, 10))} · ${prontos} de ${linhas.length} linha(s) completas</span>
+        <span style="margin-left:auto;display:flex;gap:8px"><button class="prim peq" data-concluir="${esc(k)}">Concluir troca</button><button class="peq" data-encerrar="${esc(k)}">Encerrar sem trocar</button></span></div>
+      <div class="tab-wrap" style="max-height:300px"><table><thead><tr><th>Analito</th><th>Nível</th><th>Corridas</th><th>Média obtida</th><th>DP obtido</th><th>CV</th><th>Média a adotar</th><th>DP a adotar</th></tr></thead><tbody>
+      ${linhas.map(({r, st}, j) => { const d = casas(st.dp);
+        return `<tr><td><b>${esc(r.codigo)}</b></td><td>${esc(r.nivel)}</td><td>${st.n >= N ? `<span class="chip OK">${st.n}/${N}</span>` : `${st.n}/${N}`}</td><td>${st.n ? fmt(st.media, d) : '—'}</td><td>${st.n >= 2 ? fmt(st.dp, d + 1) : '—'}</td><td>${st.n >= 2 ? fmt(st.cv, 2) + '%' : '—'}</td>
+          <td><input class="w-s" data-pm="${j}" value="${st.n >= 2 ? String(+st.media.toPrecision(6)).replace('.', ',') : ''}"></td><td><input class="w-s" data-pd="${j}" value="${st.n >= 2 ? String(+st.dp.toPrecision(4)).replace('.', ',') : ''}"></td></tr>`; }).join('')}
+      </tbody></table></div></div>`;
+  }).join('');
+}
+$('#cParalelo').addEventListener('click', async e => {
+  const bc = e.target.closest('[data-concluir]'), be = e.target.closest('[data-encerrar]'); if (!bc && !be) return;
+  const k = (bc || be).dataset.concluir || (bc || be).dataset.encerrar, rs = gruposParalelo().get(k); if (!rs) return;
+  const card = e.target.closest('.par-card'), usu = S.set.operador || S.usuario || '';
+  if (be) {
+    if (!confirm(`Encerrar o paralelo do lote ${rs[0].lote} sem trocar? O lote atual continua na rotina e os resultados do paralelo ficam guardados.`)) return;
+    try { await anexarLotes(rs.map(r => ({...r, evento: 'X', registrado_em: isoAgora(), usuario: usu}))); } catch (err) { return toast('Erro: ' + err.message, true); }
+    renderParalelo(); renderLote(); return toast(`Paralelo do lote ${rs[0].lote} encerrado`);
+  }
+  const N = +rs[0].n_corridas || 20;
+  const ord = rs.slice().sort((a, b) => (a.codigo + a.nivel).localeCompare(b.codigo + b.nivel));
+  const vals = ord.map((r, j) => [r, num($(`[data-pm="${j}"]`, card).value), num($(`[data-pd="${j}"]`, card).value)]);
+  const ruim = vals.filter(([, m, d]) => !isFinite(m) || !(d > 0));
+  if (ruim.length) return toast(`Informe média e DP a adotar (${ruim.map(([r]) => r.codigo + ' ' + r.nivel).slice(0, 3).join('; ')}${ruim.length > 3 ? '…' : ''})`, true);
+  const incompl = ord.filter(r => serieParalelo(r).length < N).length;
+  if (!confirm(`Concluir a troca para o lote ${rs[0].lote}?` + (incompl ? `\n\nAtenção: ${incompl} linha(s) ainda não completaram ${N} corridas.` : '') + `\n\nO lote atual sai da tabela e a média e o DP informados passam a valer nos próximos lançamentos.`)) return;
+  const afetados = [];
+  for (const [r, m, d] of vals) { const c = S.config.find(c => c.equipamento === r.equipamento && c.codigo === r.codigo && c.nivel === r.nivel); if (!c) continue;
+    c.lote = r.lote; c.validade = r.validade; c.inicio = hoje(); c.media = m; c.dp = d; afetados.push(c); }
+  try { await salvarConfig(); await anexarLotes(vals.map(([r, m, d]) => ({...r, evento: 'A', registrado_em: isoAgora(), usuario: usu, media: m, dp: d}))); } catch (err) { return toast('Erro: ' + err.message, true); }
+  S.cfgDestaque = new Set(afetados); $('#cSalvar').textContent = 'Salvar cadastro';
+  preencherSelects(); renderParalelo(); renderCfgTab(); renderLote();
+  toast(`Troca concluída: lote ${rs[0].lote} ativo`);
+  comemorar(`<b>${sorteia(FRASES_LOTE_NOVO)}</b><br>Lote ${esc(rs[0].lote)} assumiu a rotina com média e DP próprios.`, [], true);
+});
+function avisarParaleloPronto(antes) {   // chamado após salvar a corrida
+  for (const [k, rs] of gruposParalelo()) {
+    const N = +rs[0].n_corridas || 20;
+    if (rs.every(r => serieParalelo(r).length >= N) && !(antes.get(k))) {
+      Quali.falar(sorteia(FRASES_PAR_PRONTO).replace('{L}', esc(rs[0].lote)), [{t: 'Ir para o cadastro', fn: () => irPara('config')}], {tempo: 12000, auto: true});
+      toast(`Lote ${rs[0].lote} completou ${N} corridas em paralelo`, false, 6000);
+    }
+  }
+}
+function paralelosProntos() { const m = new Map(); for (const [k, rs] of gruposParalelo()) { const N = +rs[0].n_corridas || 20; m.set(k, rs.every(r => serieParalelo(r).length >= N)); } return m; }
 $('#cDescartar').onclick = async () => {
   const rs = gruposReserva().get($('#cLoteSel').value); if (!rs) return;
   if (!confirm(`Descartar o lote ${rs[0].lote} (${rs[0].equipamento}) da reserva? Ele não será usado.`)) return;
