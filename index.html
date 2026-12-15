@@ -1217,7 +1217,7 @@ const Quali = {
     m.classList.toggle('preocupado', opt.humor === 'preocupado');
     $('.bal-x', b).onclick = () => this.calar();
     $$('.bal-bt button', b).forEach(el => el.onclick = () => { const f = botoes[+el.dataset.i].fn; this.calar(); f && f(); });
-    $('#qMudo').onchange = e => { S.set.mascoteMudo = e.target.checked; salvarSettings(); };
+    $('#qMudo').onchange = e => { S.set.mascoteMudo = e.target.checked; salvarSettings(); setTimeout(() => avisarMudo(e.target.checked), 50); };
     clearTimeout(this._t);
     if (opt.tempo) this._t = setTimeout(() => this.calar(), opt.tempo);
   },
@@ -1263,7 +1263,25 @@ $('#asCards').addEventListener('click', e => {
   S.set.mascote = b.dataset.as; salvarSettings(); renderMascote(); renderAssist();
   if (!S.set.mascoteOculto) Quali.falar(`Oi! Agora sou eu, o <b>${esc(mascoteAtual().nome)}</b>, que te acompanho.`, [], {tempo: 5000});
 });
-$('#asMudo').onchange = e => { S.set.mascoteMudo = e.target.checked; salvarSettings(); toast(e.target.checked ? 'O assistente só fala quando você clicar nele' : 'Balões automáticos ligados'); };
+const FRASES_MUDO = [
+  'Entendido! Vou ficar quietinho igual amostra na geladeira. 🧊 Se precisar de mim, é só clicar.',
+  'Modo biblioteca ativado. 🤫 Prometo não abrir a boca… nem se aparecer um 1-3s piscando na minha cara.',
+  'Tá bom, fico na minha. Mas se vier um 2-2s, vou fazer cara feia em silêncio. 😶',
+  'Zíper na boca! 🤐 Só não garanto que vou parar de acenar.',
+  'Silêncio no laboratório! Agora só falo quando for chamado, igual residente no primeiro dia. 🤐',
+  'Combinado. Vou guardar meus comentários num tubo de tampa roxa, bem fechadinho. 🟣'
+];
+const FRASES_VOLTA = [
+  'Ufa! Meu desvio-padrão de palavras já estava fora do limite. 😄',
+  'Voltei a falar! Pode deixar que comento cada pontinho fora da média. 📈',
+  'Liberado! Estava aqui segurando uns três comentários sobre o seu Levey-Jennings. 😅'
+];
+const sorteia = a => a[Math.floor(Math.random() * a.length)];
+function avisarMudo(on) {
+  if (S.set.mascoteOculto) return;
+  Quali.falar(sorteia(on ? FRASES_MUDO : FRASES_VOLTA), [], {tempo: 6000});
+}
+$('#asMudo').onchange = e => { S.set.mascoteMudo = e.target.checked; salvarSettings(); avisarMudo(e.target.checked); };
 $('#asOculto').onchange = e => { S.set.mascoteOculto = e.target.checked; salvarSettings(); aplicarOculto(); renderAssist(); toast(e.target.checked ? 'Assistente oculto' : 'Assistente de volta'); if (!e.target.checked) Quali.falar('Voltei! 👋', [], {tempo: 3000}); };
 function renderMascote() {
   const m = mascoteAtual();
