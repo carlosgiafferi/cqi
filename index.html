@@ -151,6 +151,12 @@ ol.passos li{margin-bottom:6px}
 .bt-assist:hover{border-color:var(--accent)}
 .leitura{font-size:12.5px;background:var(--accent-2);border-radius:8px;padding:6px 10px;margin:4px 0 8px;display:flex;gap:8px;align-items:flex-start}
 @media print{#mascote{display:none!important}}
+.seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:22px;padding:3px;gap:2px}
+.seg label{cursor:pointer}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:7px 14px;border-radius:18px;font-size:13.5px;color:var(--muted)}
+.seg input:checked+span{background:var(--accent);color:#fff;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 /* Início */
 .home-topo{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px}
 .home-topo h2{font-family:'Montserrat',system-ui,sans-serif;font-size:21px;margin:0;font-weight:700;color:var(--brand-dark)}
@@ -190,10 +196,10 @@ ol.passos li{margin-bottom:6px}
   <button data-aba="home" class="ativo">Início</button>
   <button data-aba="painel">Painel</button>
   <button data-aba="lancar">Lançamento diário</button>
-  <button data-aba="importar">Importar do equipamento</button>
   <button data-aba="lj">Levey-Jennings</button>
   <button data-aba="pend">Pendências <span id="badgePend" class="badge" style="display:none"></span></button>
   <button data-aba="rel">Relatório</button>
+  <button data-aba="regras">Regras de Westgard</button>
   <button data-aba="config">Configuração</button>
   <button data-aba="base">Armazenamento</button>
 </nav>
@@ -224,8 +230,17 @@ ol.passos li{margin-bottom:6px}
 
 <!-- ============ LANÇAMENTO ============ -->
 <section id="sec-lancar">
+  <div class="card" style="padding:12px 18px">
+    <div class="linha" style="align-items:center">
+      <h2 style="margin:0 12px 0 0">Lançamento diário <span class="upNome"></span></h2>
+      <div class="seg" role="radiogroup" aria-label="Forma de lançamento">
+        <label><input type="radio" name="modoLanc" value="manual" checked><span>✍️ Lançamento manual</span></label>
+        <label><input type="radio" name="modoLanc" value="importar"><span>📥 Importar de equipamento</span></label>
+      </div>
+    </div>
+  </div>
+  <div id="lManual">
   <div class="card">
-    <h2>Lançamento diário dos controles <span class="upNome"></span></h2>
     <div class="linha">
       <label class="f">Equipamento<select id="lEquip"></select></label>
       <label class="f">Data<input type="date" id="lData"></label>
@@ -240,16 +255,15 @@ ol.passos li{margin-bottom:6px}
     <p class="muted peq">Digite os valores: a avaliação de Westgard aparece na hora, já considerando o histórico e o outro nível da mesma corrida. Linhas rejeitadas exigem a descrição da ação corretiva.</p>
     <div class="linha"><button class="prim" id="lSalvar">Salvar lançamento</button><button id="lLimpar">Limpar</button></div>
   </div>
-</section>
-
-<!-- ============ IMPORTAR ============ -->
-<section id="sec-importar">
+  </div>
+  <div id="lImport" style="display:none">
   <div class="card">
-    <h2>Importar arquivo de controle do equipamento</h2>
+    <h3>Arquivo de controle do equipamento</h3>
     <p class="muted">Arquivos exportados pelos hematológicos Mindray (BC-6000, BC-6200 e similares): CSV tabulado com cabeçalho de lote, linha "Alvo", linha "Limit (#)" e uma linha por corrida. Aceita vírgula ou ponto decimal. Corridas já existentes na base são ignoradas.</p>
     <input type="file" id="iArq" accept=".csv,.txt,.xls" multiple>
   </div>
   <div id="iCards"></div>
+  </div>
 </section>
 
 <!-- ============ LEVEY-JENNINGS ============ -->
@@ -304,21 +318,45 @@ ol.passos li{margin-bottom:6px}
   <div class="card peq muted">O relatório traz: identificação da unidade e do período; resumo; desempenho por analito e nível (média, DP, CV, viés, rejeições); corridas rejeitadas com as ações corretivas e pendências; pontos excluídos; regras de Westgard aplicadas e alterações no período; gráficos de Levey-Jennings; parecer técnico e campos de assinatura. Página em A4 paisagem, com o logo da unidade no cabeçalho.</div>
 </section>
 
+<!-- ============ REGRAS DE WESTGARD ============ -->
+<section id="sec-regras">
+  <div class="card">
+    <h2>Cadastrar regras de Westgard <span class="upNome"></span></h2>
+    <p class="muted peq" style="margin-top:-6px">As <b>regras gerais</b> valem para todos os analitos sem regra própria. Em <b>regras por analito</b>, a opção "Geral" de cada regra segue a regra geral. Toda alteração fica registrada com data de vigência: os pontos anteriores continuam avaliados pelas regras da época.</p>
+    <div class="linha">
+      <label class="f">Aplicar a<select id="rgTipo"><option value="geral">Regras Gerais</option><option value="analito">Regras por Analito</option></select></label>
+      <label class="f" id="rgEqBox">Equipamento<select id="rgEq"></select></label>
+      <label class="f" id="rgCodBox">Cod – Analito<select id="rgCod" style="min-width:220px"></select></label>
+      <label class="f">Modelo (preenche as regras)<select id="rgPreset"></select></label>
+    </div>
+    <div class="aviso info peq" id="rgStatus" style="margin-top:10px"></div>
+    <div class="linha" id="rgRegras" style="margin-top:6px"></div>
+    <div class="linha" style="margin-top:12px">
+      <label class="f">Vigência a partir de<input type="date" id="rgVig"></label>
+      <label class="f">Responsável<input id="rgUsu" style="width:180px"></label>
+      <label class="f" style="flex:1;min-width:240px">Motivo<input id="rgObs" placeholder="ex.: Sigma 6,2 na revisão de nov/2026"></label>
+      <button class="prim" id="rgSalvar">Cadastrar regras</button>
+    </div>
+    <p class="muted peq" style="margin-top:8px">Referência (Westgard): Sigma = (ETa% − |viés%|) ÷ CV%. Quanto maior o Sigma, menos regras são necessárias. Regras entre níveis (2-2s e R-4s) usam os pontos da mesma corrida; as demais, a sequência do mesmo nível e lote.</p>
+  </div>
+  <div class="card">
+    <h2>Regras por analito <span class="upNome"></span></h2>
+    <div class="linha" style="margin-bottom:8px">
+      <label class="f">Equipamento<select id="rgFiltEq"></select></label>
+      <label class="f">Buscar<input id="rgBusca" placeholder="código ou nome"></label>
+    </div>
+    <div class="leitura" id="rgGeraisTxt"></div>
+    <div class="tab-wrap"><table id="rgTab"></table></div>
+    <p class="muted peq">Clique no botão da coluna Regras para editar aquele analito no quadro acima.</p>
+  </div>
+  <div class="card">
+    <h2>Histórico de alterações de regras <span class="upNome"></span></h2>
+    <div class="tab-wrap" style="max-height:340px"><table id="cHist"></table></div>
+  </div>
+</section>
+
 <!-- ============ CONFIG ============ -->
 <section id="sec-config">
-  <div class="card">
-    <h2>Regras de Westgard gerais <span class="upNome"></span></h2>
-    <p class="muted peq" style="margin-top:-6px">Valem para todos os analitos que não têm regras próprias. Para personalizar um analito, use o botão da coluna <b>Regras</b> na tabela abaixo. Toda alteração fica registrada no histórico, com data de vigência: os pontos anteriores continuam avaliados pelas regras da época.</p>
-    <div class="linha" id="cRegras"></div>
-    <div class="linha" style="margin-top:12px">
-      <label class="f">Vigência a partir de<input type="date" id="cgVig"></label>
-      <label class="f">Responsável<input id="cgUsu" style="width:180px"></label>
-      <label class="f" style="flex:1;min-width:240px">Motivo da alteração<input id="cgObs" placeholder="ex.: revisão anual do Sigma"></label>
-      <button class="prim" id="cgSalvar">Salvar regras gerais</button>
-    </div>
-    <details style="margin-top:10px"><summary>Histórico de alterações de regras</summary><div class="tab-wrap" style="max-height:300px"><table id="cHist"></table></div></details>
-    <p class="muted peq">Regras entre níveis (2-2s e R-4s) consideram os pontos da mesma corrida (equipamento + data + nº da corrida). As demais olham a sequência do mesmo nível e lote.</p>
-  </div>
   <div class="card">
     <h2>Analitos, níveis e valores-alvo <span class="upNome"></span></h2>
     <div class="linha" style="margin-bottom:10px">
@@ -884,7 +922,17 @@ function atualizarBadge() {
    ===================================================================== */
 let abaAtual = 'home';
 $('#abas').addEventListener('click', e => { const b = e.target.closest('button[data-aba]'); if (b) irPara(b.dataset.aba); });
+function modoLanc() { return ($('input[name=modoLanc]:checked') || {}).value || 'manual'; }
+function setModoLanc(m) {
+  const r = $(`input[name=modoLanc][value="${m}"]`); if (r) r.checked = true;
+  $('#lManual').style.display = m === 'manual' ? '' : 'none';
+  $('#lImport').style.display = m === 'importar' ? '' : 'none';
+  S.set.modoLanc = m; salvarSettings();
+}
+$$('input[name=modoLanc]').forEach(r => r.addEventListener('change', () => { setModoLanc(r.value); if (r.value === 'manual') renderLancar(); }));
+setModoLanc(S.set.modoLanc === 'importar' ? 'importar' : 'manual');
 function irPara(aba) {
+  if (aba === 'importar') { setModoLanc('importar'); aba = 'lancar'; }   // atalho antigo: abre o Lançamento no modo importação
   abaAtual = aba;
   $$('#abas button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === aba));
   $$('main > section').forEach(s => s.classList.toggle('ativo', s.id === 'sec-' + aba));
@@ -892,7 +940,7 @@ function irPara(aba) {
 }
 function renderTudo() { preencherSelects(); renderAba(); }
 function renderAba() {
-  ({home: renderHome, rel: renderRelat, painel: renderPainel, lancar: renderLancar, importar: () => {}, lj: renderLJ, pend: renderPend, config: renderConfig, base: renderBase})[abaAtual]();
+  ({home: renderHome, regras: renderRegras, rel: renderRelat, painel: renderPainel, lancar: () => { if (modoLanc() === 'manual') renderLancar(); }, lj: renderLJ, pend: renderPend, config: renderConfig, base: renderBase})[abaAtual]();
   if (!S.pronto && abaAtual !== 'base') mostrarAvisoSemBase();
 }
 function mostrarAvisoSemBase() {
@@ -1147,7 +1195,7 @@ const Quali = {
     b.innerHTML = `<div class="bal-cab"><b>${esc(mascoteAtual().nome)}</b> <span>· assistente do CQI</span><button class="bal-x" title="Fechar">✕</button></div>
       <div class="bal-txt">${html}</div>
       ${botoes.length ? `<div class="bal-bt">${botoes.map((x, i) => `<button data-i="${i}" class="${i === 0 ? 'prim' : ''}">${esc(x.t)}</button>`).join('')}</div>` : ''}
-      <label class="bal-mudo"><input type="checkbox" id="qMudo" ${S.set.mascoteMudo ? 'checked' : ''}> só falar quando eu clicar</label>`;
+      <label class="bal-mudo"><input type="checkbox" id="qMudo" ${S.set.mascoteMudo ? 'checked' : ''}> só falar quando eu clicar em mim</label>`;
     b.classList.add('on'); const m = $('#mascote'); m.classList.remove('falando'); void m.offsetWidth; m.classList.add('falando');
     m.classList.toggle('destaque', !!opt.destaque);
     m.classList.toggle('preocupado', opt.humor === 'preocupado');
@@ -1197,11 +1245,12 @@ function quaHelp() {
   const bts = pend ? [{t: 'Ver pendências', fn: () => irPara('pend')}] : [];
   const dicas = {
     home: `Oi! Eu sou o <b>${esc(mascoteAtual().nome)}</b>, da dupla Levey &amp; Jennings. Fico de olho nos controles e aviso quando alguma regra de Westgard for violada, sugerindo o que fazer.`,
-    lancar: 'Digite os valores e eu avalio na hora. Se algum ficar <b>rejeitado</b>, clique no 💡 da linha para ver a minha leitura e as condutas.',
+    lancar: modoLanc() === 'importar' ? 'Envie o arquivo exportado pelo hematológico. Eu ignoro sozinho as corridas que já estão na base.' : 'Digite os valores e eu avalio na hora. Se algum ficar <b>rejeitado</b>, clique no 💡 da linha para ver a minha leitura e as condutas.',
     importar: 'Envie o arquivo exportado pelo hematológico. Eu ignoro sozinho as corridas que já estão na base.',
     lj: 'No gráfico, clique em qualquer ponto para registrar ação corretiva. Embaixo do título eu deixo a minha leitura da série.',
     pend: 'Aqui estão as rejeições sem ação corretiva. Clique numa linha e use <b>Ver análise do assistente</b>.',
     rel: 'Escolha mês ou lote e gere em Word ou PDF. Eu incluo a interpretação de cada corrida rejeitada.',
+    regras: 'Escolha <b>Regras Gerais</b> ou <b>Regras por Analito</b>, ajuste e clique em Cadastrar. Os modelos por Sigma preenchem tudo de uma vez.',
     config: 'Em <b>Assistente</b>, no fim desta página, dá para ajustar o texto das condutas que eu sugiro, com a linguagem dos POPs de vocês.',
     base: 'Aqui você escolhe onde ficam os registros. Cuidado com a zona de perigo lá embaixo!',
     painel: 'O painel mostra o mês inteiro. Linhas com rejeição ou CV acima do máximo merecem uma olhada no gráfico.'
@@ -1249,6 +1298,7 @@ const ICONES = {
   pend: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4"/><path d="M12 17.5v.5"/>',
   config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   rel: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15.5h6M9 19h3"/>',
+  regras: '<path d="M4 6h16M4 12h10M4 18h7"/><path d="M16 15l2 2 4-4"/>',
   base: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.6 1.5A3.8 3.8 0 0 1 17.5 18z"/>'
 };
 const ic = k => `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[k]}</svg></span>`;
@@ -1268,13 +1318,14 @@ function renderHome() {
     <div class="kpi ${doMes.some(p => p.status === 'REJEITADO') ? 'bad' : 'ok'}"><span class="muted peq">Rejeições em ${nomeMes(mes)}</span><b>${doMes.filter(p => p.status === 'REJEITADO').length}</b></div>
     <div class="kpi ${pend ? 'bad' : 'ok'}"><span class="muted peq">Pendências (sem ação corretiva)</span><b>${pend}</b></div>`;
   const cards = [
-    ['lancar', 'Lançamento diário', 'Digite os resultados dos controles do dia, com avaliação de Westgard na hora.', `${hojeN} resultado(s) hoje`, true],
+    ['lancar', 'Lançamento diário', 'Digite os resultados do dia ou importe o arquivo do equipamento, com avaliação de Westgard na hora.', `${hojeN} resultado(s) hoje`, true],
     ['importar', 'Importar do equipamento', 'Envie o arquivo exportado pelos hematológicos Mindray (BC-6000, BC-6200).', 'Arquivo CSV do equipamento'],
     ['lj', 'Levey-Jennings', 'Gráficos por analito e nível, com as regras violadas e registro de ações.', `${ativos} analito(s) ativos`],
     ['painel', 'Painel do mês', 'Situação de todos os analitos: CV, viés, rejeições e alertas.', `${eqs} equipamento(s)`],
     ['pend', 'Pendências', 'Corridas rejeitadas que ainda não têm ação corretiva registrada.', pend ? `${pend} pendente(s)` : 'Nenhuma pendência'],
     ['rel', 'Relatório', 'Relatório mensal ou por lote, com gráficos, ações corretivas e campos de assinatura.', 'Word ou PDF'],
-    ['config', 'Configuração', 'Analitos, lotes, média e DP alvo e regras de Westgard.', 'Gestão da qualidade'],
+    ['regras', 'Regras de Westgard', 'Regras gerais e por analito, com vigência e histórico de alterações.', 'Gestão da qualidade'],
+    ['config', 'Configuração', 'Analitos, lotes, média e DP alvo e textos do assistente.', 'Gestão da qualidade'],
     ['base', 'Armazenamento', 'Onde ficam os registros, conexão com o OneDrive e reset de dados.', S.backend ? S.backend.nome : '']
   ];
   $('#hGrid').innerHTML = cards.map(([k, t, d, x, princ]) => `<button class="home-card${princ ? ' princ' : ''}" data-ir="${k}">${ic(k)}
@@ -1669,8 +1720,9 @@ $('#gCharts').addEventListener('click', e => {
   const t = e.target.closest('[data-id]'); if (!t) return;
   const p = S.porId.get(t.dataset.id);
   // ponto fora da regra clicado no gráfico: o Carlinho vem para a frente e comenta
-  if (p && t.tagName.toLowerCase() === 'circle' && !p.excluido && p.status !== 'OK') carlinhoComenta(p);
-  else if (p && t.tagName.toLowerCase() === 'circle' && !p.excluido && p.status === 'OK') {
+  const fala = p && t.tagName.toLowerCase() === 'circle' && !p.excluido && !S.set.mascoteMudo;   // modo "só quando eu clicar": abre direto o ponto
+  if (fala && p.status !== 'OK') carlinhoComenta(p);
+  else if (fala && p.status === 'OK') {
     const d = casas(p.dp);
     comemorar(`<b>${FRASES_OK[Math.floor(Math.random() * FRASES_OK.length)]}</b><br>${esc(p.codigo)} · ${esc(p.nivel)} em ${brData(p.data)} ${esc(p.hora)}: <b>${fmt(p.valor, d)}</b>, a ${fmt(Math.abs(p.z), 2)} DP da média — dentro do controle.`,
       [{t: 'Abrir o ponto', fn: () => abrirPonto(p.id)}]);
@@ -1708,7 +1760,7 @@ function comemorar(html, botoes = [], auto = false) {
   const m = $('#mascote'); m.classList.remove('comemora', 'destaque'); void m.offsetWidth; m.classList.add('comemora');
   clearTimeout(comemorar._t); comemorar._t = setTimeout(() => m.classList.remove('comemora'), 2300);
   const r = $('#mascoteBtn').getBoundingClientRect(); confete(r.left + r.width / 2, r.top + 30);
-  Quali.falar(html, botoes, {tempo: botoes.length ? 9000 : 5000, auto});
+  Quali.falar(html, botoes, {tempo: botoes.length ? 9000 : 5000, auto: auto || !!S.set.mascoteMudo});
 }
 function carlinhoComenta(p) {
   const dg = diagnosticar(p), d = casas(p.dp);
@@ -1724,8 +1776,7 @@ function carlinhoComenta(p) {
   if (acoes.length) txt += `<br><span style="color:var(--ok)">✓ Já tem ação registrada:</span> <span class="muted">${esc(acoes[acoes.length - 1].observacao)}</span>`;
   else if (p.status === 'REJEITADO') txt += `<br><span style="color:var(--bad)">Ainda sem ação corretiva registrada.</span>`;
   Quali.falar(txt, [
-    {t: 'Ver condutas', fn: () => mostrarAssistente(p, [], t2 => abrirPonto(p.id, t2))},
-    {t: acoes.length ? 'Abrir o ponto' : 'Registrar ação', fn: () => abrirPonto(p.id)}
+    {t: 'Abrir o ponto', fn: () => abrirPonto(p.id)}
   ], {destaque: true, humor: p.status === 'REJEITADO' ? 'preocupado' : ''});
 }
 function desenharLJ(el, arr, cfg) {
@@ -1830,13 +1881,48 @@ function abrirPonto(id, preTxt) {
         ${p.excluido ? '<option value="I|">Reincluir ponto nas estatísticas</option>' : '<option value="X|">Excluir ponto das estatísticas (ex.: erro de digitação)</option>'}</select></label>
       <label class="f">Responsável<input id="dOper" value="${esc(S.set.operador || '')}"></label>
     </div>
-    <label class="f" style="margin-top:8px">Descrição<textarea id="dTxt" rows="3" style="width:100%"></textarea></label>`;
+    <div class="seg" role="radiogroup" aria-label="Forma da descrição" style="margin-top:12px">
+      <label><input type="radio" name="dModo" value="manual" checked><span>✍️ Descrição manual</span></label>
+      <label><input type="radio" name="dModo" value="padrao"><span>📋 Conduta padrão</span></label>
+    </div>
+    <div id="dBoxManual"><label class="f" style="margin-top:8px">Descrição<textarea id="dTxt" rows="3" style="width:100%"></textarea></label></div>
+    <div id="dBoxPadrao" style="display:none;margin-top:8px">
+      <label class="f">Situação<select id="dSit" style="max-width:100%"></select></label>
+      <div id="dCondutas" class="peq" style="margin-top:6px"></div>
+      <label class="f" style="margin-top:8px">Complemento (opcional)<textarea id="dCompl" rows="2" style="width:100%" placeholder="ex.: lote do reagente trocado, nº do chamado técnico…"></textarea></label>
+    </div>`;
   if (preTxt) $('#dTxt').value = preTxt;
+  // condutas padrão: as sugeridas pelo assistente para este ponto e as de cada situação do catálogo
+  const dgC = dgP || (!p.excluido ? diagnosticar(p) : null);
+  const sugeridas = dgC ? dgC.sugestoes : [];
+  $('#dSit').innerHTML = (sugeridas.length ? `<option value="__sug">Sugeridas para este ponto — ${esc(dgC.titulo)}</option>` : '')
+    + Object.entries(SITUACOES).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('');
+  const listaCond = () => {
+    const k = $('#dSit').value;
+    const itens = k === '__sug' ? sugeridas.map(x => ({t: x.t, k: x.k})) : sugestoesDe(k).map(t => ({t, k}));
+    $('#dCondutas').innerHTML = itens.map((x, i) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:5px 0;cursor:pointer"><input type="checkbox" data-c="${i}" style="margin-top:3px"><span>${esc(x.t)}</span></label>`).join('') || '<span class="muted">Nenhuma conduta cadastrada para esta situação.</span>';
+    $('#dCondutas').dataset.itens = JSON.stringify(itens);
+  };
+  $('#dSit').onchange = listaCond; listaCond();
+  $$('input[name=dModo]').forEach(r => r.onchange = () => {
+    const m = $('input[name=dModo]:checked').value;
+    $('#dBoxManual').style.display = m === 'manual' ? '' : 'none';
+    $('#dBoxPadrao').style.display = m === 'padrao' ? '' : 'none';
+  });
   const va = $('#dVerAssist'); if (va) va.onclick = ev => { ev.preventDefault(); mostrarAssistente(p, [], txt => { abrirPonto(id, txt); }); };
   $('#dRod').innerHTML = `<button id="dCancelar">Fechar</button><button class="prim" id="dOk">Registrar</button>`;
   $('#dCancelar').onclick = () => $('#dlg').close();
   $('#dOk').onclick = async () => {
-    const [tipo, st] = $('#dTipo').value.split('|'), txt = $('#dTxt').value.trim(), op = $('#dOper').value.trim();
+    const [tipo, st] = $('#dTipo').value.split('|'), op = $('#dOper').value.trim();
+    let txt;
+    if ($('input[name=dModo]:checked').value === 'padrao') {
+      const itens = JSON.parse($('#dCondutas').dataset.itens || '[]');
+      const marc = $$('#dCondutas input[data-c]:checked').map(c => itens[+c.dataset.c]);
+      if (!marc.length) return toast('Marque ao menos uma conduta', true);
+      const sit = $('#dSit').value === '__sug' ? (dgC ? dgC.titulo : '') : SITUACOES[$('#dSit').value];
+      const compl = $('#dCompl').value.trim();
+      txt = `Conduta padrão${sit ? ' (' + sit + ')' : ''}: ${marc.map(x => x.t).join(' ')}${compl ? ' Complemento: ' + compl : ''}`;
+    } else txt = $('#dTxt').value.trim();
     if (!txt || !op) return toast('Preencha responsável e descrição', true);
     const r = limpo({...regsDe(p), tipo, registrado_em: isoAgora(), operador: op, status: st, observacao: txt, conta: conta()});
     try { await anexarRegistros([r]); $('#dlg').close(); toast('Registrado'); renderAba(); }
@@ -1860,34 +1946,10 @@ $('#penTab').addEventListener('click', e => { const t = e.target.closest('[data-
    CONFIGURAÇÃO
    ===================================================================== */
 const NOMES_REGRAS = {'1-2s': '1-2s (um ponto além de ±2 DP)', '1-3s': '1-3s (um ponto além de ±3 DP)', '2-2s': '2-2s (dois pontos além de 2 DP, mesmo lado)', 'R-4s': 'R-4s (amplitude > 4 DP na corrida)', '4-1s': '4-1s (quatro pontos além de 1 DP, mesmo lado)', 'Nx': 'Nx (N pontos do mesmo lado da média)', '7T': '7T (tendência de 7 pontos)'};
-let regrasRascunho = null;
 function renderConfig() {
-  const R = regrasRascunho || S.regras || REGRAS_PADRAO;
-  $('#cgVig').value = $('#cgVig').value || hoje(); $('#cgUsu').value = $('#cgUsu').value || S.set.operador || S.usuario || '';
-  $('#cgSalvar').textContent = regrasRascunho ? 'Salvar regras gerais *' : 'Salvar regras gerais';
-  renderHistorico(); renderSugCfg();
-  $('#cRegras').innerHTML = Object.keys(NOMES_REGRAS).map(k => `<label class="f" style="min-width:210px">${NOMES_REGRAS[k]}
-    <select data-regra="${k}">${['rejeitar', 'alertar', 'desligada'].map(m => `<option value="${m}" ${R[k] === m ? 'selected' : ''}>${{rejeitar: 'Rejeição', alertar: 'Alerta', desligada: 'Desligada'}[m]}</option>`).join('')}</select></label>`).join('')
-    + `<label class="f">N da regra Nx<select data-regra="nx">${[8, 9, 10, 12].map(v => `<option ${+R.nx === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+  renderSugCfg();
   renderCfgTab();
 }
-$('#cRegras').addEventListener('change', e => {
-  const k = e.target.dataset.regra; if (!k) return;
-  regrasRascunho = regrasRascunho || {...S.regras};
-  regrasRascunho[k] = k === 'nx' ? +e.target.value : e.target.value;
-  $('#cgSalvar').textContent = 'Salvar regras gerais *';
-});
-$('#cgSalvar').onclick = async () => {
-  if (!S.pronto) return toast('Base não conectada', true);
-  if (!regrasRascunho) return toast('Nenhuma alteração nas regras gerais');
-  const vig = $('#cgVig').value, usu = $('#cgUsu').value.trim();
-  if (!vig || !usu) return toast('Informe vigência e responsável', true);
-  const completo = {}; Object.keys(REGRAS_PADRAO).forEach(k => completo[k] = regrasRascunho[k]);
-  try {
-    await registrarRegras('*', '*', serRegrasCfg(completo), vig, usu, $('#cgObs').value.trim());
-    regrasRascunho = null; $('#cgObs').value = ''; renderConfig(); toast('Regras gerais registradas');
-  } catch (err) { toast('Erro: ' + err.message, true); }
-};
 function renderHistorico() {
   const h = (S.histRegras || []).filter(x => (x.up || UP_PADRAO) === UP()).sort((a, b) => (b.registrado_em).localeCompare(a.registrado_em));
   $('#cHist').innerHTML = `<thead><tr><th>Registrado em</th><th>Vigência</th><th>Equipamento</th><th>Analito</th><th>Regras</th><th>Responsável</th><th>Motivo</th></tr></thead><tbody>
@@ -1905,10 +1967,9 @@ const NUMCOLS = ['media', 'dp', 'cvmax', 'alvo_fab', 'lim_fab'];
 function renderCfgTab() {
   const eq = $('#cEquip').value, q = $('#cBusca').value.trim().toLowerCase();
   const linhas = S.config.map((c, i) => [c, i]).filter(([c]) => (!eq || c.equipamento === eq) && (!q || (c.codigo + ' ' + c.analito).toLowerCase().includes(q)));
-  $('#cTab').innerHTML = `<thead><tr>${CFG_EDIT.map(([, l]) => `<th>${l}</th>`).join('')}<th>CV alvo</th><th>Regras</th><th>Ativo</th><th></th></tr></thead><tbody>
+  $('#cTab').innerHTML = `<thead><tr>${CFG_EDIT.map(([, l]) => `<th>${l}</th>`).join('')}<th>CV alvo</th><th>Ativo</th><th></th></tr></thead><tbody>
     ${linhas.map(([c, i]) => `<tr data-i="${i}">${CFG_EDIT.map(([k]) => `<td><input data-k="${k}" ${k === 'validade' ? 'type="date"' : ''} class="${NUMCOLS.includes(k) ? 'w-s' : ''}" value="${esc(NUMCOLS.includes(k) ? (isFinite(c[k]) ? String(c[k]).replace('.', ',') : '') : c[k])}"></td>`).join('')}
       <td class="n peq">${isFinite(c.dp / c.media) ? fmt(c.dp / c.media * 100, 2) + '%' : ''}</td>
-      <td><button class="peq" data-regras style="white-space:nowrap;${c.regras ? 'border-color:var(--accent);color:var(--accent)' : 'color:var(--muted)'}">${esc(resumoRegras(c.regras) || 'Gerais')}</button></td>
       <td><input type="checkbox" data-k="ativo" ${c.ativo ? 'checked' : ''} style="width:auto"></td><td><button class="perigo peq" data-del>✕</button></td></tr>`).join('')}</tbody>`;
 }
 $('#cTab').addEventListener('change', e => {
@@ -1927,6 +1988,96 @@ $('#cTab').addEventListener('click', e => {
   const b = e.target.closest('[data-regras]'); if (!b) return;
   abrirRegrasAnalito(S.config[+b.closest('tr').dataset.i]);
 });
+/* ---- aba Regras de Westgard ---- */
+const NOME_MODO = {rejeitar: 'Rejeição', alertar: 'Alerta', desligada: 'Desligada'};
+function analitosUP() {   // um por equipamento + código, na ordem da configuração
+  const vistos = new Map();
+  for (const c of S.config) { const k = c.equipamento + '|' + c.codigo; if (!vistos.has(k)) vistos.set(k, c); }
+  return [...vistos.values()];
+}
+function regraPropriaAtual(eq, cod) {
+  if (HIST_IDX.has(hKey(UP(), eq, cod))) { const v = versaoEm(UP(), eq, cod, hoje()); return v || null; }
+  const c = S.config.find(x => x.equipamento === eq && x.codigo === cod);
+  return c && c.regras ? {regras: c.regras, vigencia: '', usuario: '(configuração anterior)'} : null;
+}
+function renderRegras() {
+  const tipo = $('#rgTipo').value;
+  $('#rgEqBox').style.display = $('#rgCodBox').style.display = tipo === 'analito' ? '' : 'none';
+  opcoes('#rgEq', equipamentos(), $('#rgEq').value);
+  const eq = $('#rgEq').value;
+  opcoes('#rgCod', analitosUP().filter(c => c.equipamento === eq).map(c => [c.codigo, c.analito && c.analito !== c.codigo ? `${c.codigo} – ${c.analito}` : c.codigo]), $('#rgCod').value);
+  opcoes('#rgPreset', Object.entries(PRESETS_REGRAS).filter(([k]) => tipo === 'analito' || k !== 'geral').map(([k, [n]]) => [k, n]), '', '— escolher —');
+  if (!$('#rgVig').value) $('#rgVig').value = hoje();
+  if (!$('#rgUsu').value) $('#rgUsu').value = S.set.operador || S.usuario || '';
+  const G = S.regras || REGRAS_PADRAO;
+  let atual = {}, status;
+  if (tipo === 'geral') {
+    atual = {...G};
+    const g = versaoEm(UP(), '*', '*', hoje());
+    status = `Regras gerais vigentes: <b>${esc(resumoRegrasCompleto(G))}</b>${g ? ` · desde ${brData(g.vigencia)} (${esc(g.usuario)})` : ' · padrão do programa'}.`;
+  } else {
+    const cod = $('#rgCod').value, v = cod ? regraPropriaAtual(eq, cod) : null;
+    atual = v ? parseRegrasCfg(v.regras) : {};
+    status = !cod ? 'Nenhum analito cadastrado para este equipamento.' : v && v.regras
+      ? `<b>${esc(cod)}</b> tem regras próprias: <b>${esc(resumoRegras(v.regras))}</b>${v.vigencia ? ` · desde ${brData(v.vigencia)} (${esc(v.usuario)})` : ''}.`
+      : `<b>${esc(cod)}</b> segue as regras gerais (${esc(resumoRegrasCompleto(G))}).`;
+  }
+  $('#rgStatus').innerHTML = status;
+  $('#rgRegras').innerHTML = Object.keys(NOMES_REGRAS).map(k => `<label class="f" style="min-width:215px">${NOMES_REGRAS[k]}
+    <select data-r="${k}">${tipo === 'analito' ? `<option value="">Geral (${NOME_MODO[G[k]] || G[k]})</option>` : ''}${['rejeitar', 'alertar', 'desligada'].map(m => `<option value="${m}" ${atual[k] === m ? 'selected' : ''}>${NOME_MODO[m]}</option>`).join('')}</select></label>`).join('')
+    + `<label class="f">N da regra Nx<select data-r="nx">${tipo === 'analito' ? `<option value="">Geral (${G.nx || 10})</option>` : ''}${[8, 9, 10, 12].map(v => `<option ${+atual.nx === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+  $('#rgSalvar').textContent = tipo === 'geral' ? 'Cadastrar regras gerais' : 'Cadastrar regras do analito';
+  renderListaRegras(); renderHistorico();
+}
+function renderListaRegras(destacar) {
+  opcoes('#rgFiltEq', equipamentos(), $('#rgFiltEq').value, 'Todos');
+  const fe = $('#rgFiltEq').value, q = $('#rgBusca').value.trim().toLowerCase();
+  $('#rgGeraisTxt').innerHTML = `<span>📋</span><span><b>Regras gerais vigentes:</b> ${esc(resumoRegrasCompleto(S.regras || REGRAS_PADRAO))}</span>`;
+  const lin = analitosUP().filter(c => (!fe || c.equipamento === fe) && (!q || (c.codigo + ' ' + c.analito).toLowerCase().includes(q)));
+  $('#rgTab').innerHTML = `<thead><tr><th>Setor</th><th>Equipamento</th><th>Código</th><th>Analito</th><th>Regras</th><th>Vigência desde</th><th>Responsável</th></tr></thead><tbody>
+    ${lin.map(c => { const v = regraPropriaAtual(c.equipamento, c.codigo), prop = v && v.regras, k = c.equipamento + '|' + c.codigo;
+      return `<tr data-k="${esc(k)}" style="${destacar === k ? 'background:var(--accent-2)' : ''}"><td>${esc(c.setor)}</td><td>${esc(c.equipamento)}</td><td><b>${esc(c.codigo)}</b></td><td>${esc(c.analito)}</td>
+        <td><button class="peq" data-rg="${esc(k)}" style="white-space:nowrap;${prop ? 'border-color:var(--accent);color:var(--accent);font-weight:600' : 'color:var(--muted)'}">${esc(prop ? resumoRegras(v.regras) : 'Gerais')}</button></td>
+        <td>${prop && v.vigencia ? brData(v.vigencia) : '—'}</td><td>${prop ? esc(v.usuario) : '—'}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">Nenhum analito cadastrado nesta unidade.</td></tr>'}</tbody>`;
+  if (destacar) { const tr = $(`#rgTab tr[data-k="${CSS.escape(destacar)}"]`); if (tr) tr.scrollIntoView({block: 'nearest'}); }
+}
+$('#rgTipo').onchange = () => renderRegras();
+$('#rgEq').onchange = () => { $('#rgCod').value = ''; renderRegras(); };
+$('#rgCod').onchange = () => renderRegras();
+$('#rgFiltEq').onchange = $('#rgBusca').oninput = () => renderListaRegras();
+$('#rgPreset').onchange = e => {
+  const p = PRESETS_REGRAS[e.target.value]; if (!p) return;
+  const G = S.regras || REGRAS_PADRAO, tipo = $('#rgTipo').value;
+  $$('#rgRegras select[data-r]').forEach(sel => { const k = sel.dataset.r; const v = p[1][k];
+    sel.value = v != null ? String(v) : (tipo === 'geral' ? String(k === 'nx' ? (G.nx || 10) : G[k]) : ''); });
+  e.target.value = '';
+};
+$('#rgTab').addEventListener('click', e => {
+  const b = e.target.closest('[data-rg]'); if (!b) return;
+  const [eq, cod] = b.dataset.rg.split('|');
+  $('#rgTipo').value = 'analito'; opcoes('#rgEq', equipamentos(), eq); $('#rgEq').value = eq;
+  renderRegras(); $('#rgCod').value = cod; renderRegras();
+  $('#sec-regras').scrollIntoView({behavior: 'smooth'});
+});
+$('#rgSalvar').onclick = async () => {
+  if (!S.pronto) return toast('Base não conectada', true);
+  const tipo = $('#rgTipo').value, vig = $('#rgVig').value, usu = $('#rgUsu').value.trim(), obs = $('#rgObs').value.trim();
+  if (!vig || !usu) return toast('Informe vigência e responsável', true);
+  const o = {};
+  $$('#rgRegras select[data-r]').forEach(sel => { if (sel.value) o[sel.dataset.r] = sel.dataset.r === 'nx' ? +sel.value : sel.value; });
+  try {
+    if (tipo === 'geral') {
+      await registrarRegras('*', '*', serRegrasCfg(o), vig, usu, obs);
+      toast('Regras gerais cadastradas'); $('#rgObs').value = ''; renderRegras();
+    } else {
+      const eq = $('#rgEq').value, cod = $('#rgCod').value; if (!cod) return toast('Escolha o analito', true);
+      const c = S.config.find(x => x.equipamento === eq && x.codigo === cod);
+      if (!HIST_IDX.has(hKey(UP(), eq, cod)) && c && c.regras) await registrarRegras(eq, cod, c.regras, '0000-01-01', usu, 'Regra anterior ao histórico');
+      await registrarRegras(eq, cod, serRegrasCfg(o), vig, usu, obs);
+      toast(`Regras de ${cod} cadastradas`); $('#rgObs').value = ''; renderRegras(); renderListaRegras(eq + '|' + cod);
+    }
+  } catch (err) { toast('Erro: ' + err.message, true); }
+};
 const PRESETS_REGRAS = {
   geral: ['Usar as regras gerais', {}],
   s6: ['Sigma ≥ 6 — só 1-3s', {'1-2s': 'desligada', '1-3s': 'rejeitar', '2-2s': 'desligada', 'R-4s': 'desligada', '4-1s': 'desligada', 'Nx': 'desligada', '7T': 'desligada'}],
@@ -2507,7 +2658,7 @@ function trocarUP(c) {
   if (c === UP()) return;
   if (abaAtual === 'lancar' && $$('#lGrade input.val').some(i => i.value.trim()) && !confirm('Há valores digitados e não salvos no lançamento. Trocar de unidade mesmo assim?')) return;
   S.set.unidade = c; salvarSettings();
-  regrasRascunho = null; $('#iCards').innerHTML = '';
+  $('#iCards').innerHTML = ''; $('#rgCod').innerHTML = ''; $('#rgEq').innerHTML = '';
   ['#lEquip', '#gEquip', '#gAnal', '#gLote', '#cEquip', '#pEquip'].forEach(id => { $(id).innerHTML = ''; });
   $('#lCorrida').value = '';
   aplicarUP(); renderUP(); renderTudo();
@@ -2533,7 +2684,7 @@ function escolherMascote(inicial) {
     $('#dCorpo').innerHTML = `<p>${inicial ? 'Escolha o seu assistente. Ele avisa sobre rejeições e sugere o que fazer.' : 'Escolha o assistente:'} Juntos, eles formam a dupla <b>Levey &amp; Jennings</b>.</p>
       <div class="linha" style="justify-content:center;gap:18px">${Object.entries(MASCOTES).map(([k, m]) => `<button data-masc="${k}" class="${S.set.mascote === k ? 'prim' : ''}" style="padding:12px 16px;display:flex;flex-direction:column;align-items:center;gap:6px;border-radius:14px;min-width:170px">
         <span style="width:120px;height:136px;display:block">${mascoteSVG(k, 'width="120" height="136"')}</span><b style="font-size:15px">${esc(m.nome)}</b></button>`).join('')}</div>
-      ${inicial ? '' : `<label style="display:flex;gap:8px;align-items:center;margin-top:16px"><input type="checkbox" id="pMudo" ${S.set.mascoteMudo ? 'checked' : ''}> Só falar quando eu clicar no assistente</label>`}
+      ${`<label style="display:flex;gap:8px;align-items:flex-start;margin-top:16px"><input type="checkbox" id="pMudo" ${S.set.mascoteMudo ? 'checked' : ''}> <span><b>Só falar quando eu clicar no assistente</b><br><span class="muted peq">Sem balões automáticos: ele continua piscando e acenando, mas só abre o balão quando você clicar nele.</span></span></label>`}
       <p class="muted peq" style="margin-top:10px">Dá para trocar a qualquer momento na engrenagem ⚙ do topo.</p>`;
     $('#dRod').innerHTML = inicial ? '' : '<button class="prim" id="dCancelar">Fechar</button>';
     if (!inicial) $('#dCancelar').onclick = () => { $('#dlg').close(); res(); };
@@ -2541,7 +2692,7 @@ function escolherMascote(inicial) {
     $('#dCorpo').onclick = e => {
       const b = e.target.closest('[data-masc]'); if (!b) return;
       S.set.mascote = b.dataset.masc; salvarSettings(); renderMascote();
-      if (inicial) { $('#dCorpo').onclick = null; $('#dlg').close(); res(); setTimeout(() => Quali.falar(`Oi! Eu sou o <b>${esc(mascoteAtual().nome)}</b>. Vou ficar aqui no canto de olho nos controles. Clique em mim quando quiser uma dica!`, [], {tempo: 9000}), 400); }
+      if (inicial) { $('#dCorpo').onclick = null; $('#dlg').close(); res(); setTimeout(() => Quali.falar(`Oi! Eu sou o <b>${esc(mascoteAtual().nome)}</b>. Vou ficar aqui no canto de olho nos controles. Clique em mim quando quiser uma dica!`, [], {tempo: 9000, auto: true}), 400); }
       else { $$('#dCorpo [data-masc]').forEach(x => x.classList.toggle('prim', x === b)); }
     };
     if (inicial) $('#dlg').addEventListener('cancel', ev => ev.preventDefault(), {once: true});
