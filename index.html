@@ -204,7 +204,8 @@ ol.passos li{margin-bottom:6px}
   <div class="hdr-dir">
     <div id="upSel" class="upsel" role="radiogroup" aria-label="Unidade produtiva"></div>
     <div id="conexao"><span class="dot"></span><span id="conexaoTxt">Sem conexão</span></div>
-    <button id="btnPref" title="Preferências: escolher o assistente" aria-label="Preferências" style="font-size:16px;padding:5px 10px">⚙</button>
+    <button id="btnConectar" class="prim" style="display:none;background:#fff;color:var(--accent);border-color:#fff;font-weight:600">Conectar</button>
+    <button id="btnPref" title="Armazenamento (acesso restrito, com senha)" aria-label="Armazenamento" style="font-size:16px;padding:5px 10px">⚙</button>
     <button id="btnRecarregar" title="Ler novamente a base (traz lançamentos de outras estações)">↻ Atualizar</button>
   </div>
 </header>
@@ -220,8 +221,6 @@ ol.passos li{margin-bottom:6px}
   <button data-aba="regras">Regras de Westgard</button>
   <button data-aba="rel">Relatórios</button>
   <button data-aba="assist">Assistente</button>
-  <span class="nav-div" aria-hidden="true"></span>
-  <button data-aba="base">🔒 Armazenamento</button>
 </nav>
 <main>
 
@@ -484,6 +483,7 @@ ol.passos li{margin-bottom:6px}
 
 <!-- ============ BASE ============ -->
 <section id="sec-base">
+  <div class="aviso info" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>🔒 <b>Armazenamento</b> · área restrita a quem administra o programa.</span><button class="peq" onclick="irPara('home')">← Voltar ao início</button></div>
   <div class="card">
     <h2>Onde ficam os registros</h2>
     <div class="modos" id="bModos">
@@ -608,7 +608,7 @@ const numTxt = v => isFinite(v) ? String(+(+v).toPrecision(10)) : '';
    ===================================================================== */
 const SETTINGS_KEY = 'cqi_settings';
 const S = {
-  set: Object.assign({modo: 'local', gasUrl: '', gasChave: '', estacao: '', meses: 12, operador: ''}, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')),
+  set: Object.assign({modo: 'sql', gasUrl: '', gasChave: '', estacao: '', meses: 12, operador: ''}, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')),
   backend: null, config: [], regras: null, registros: [], pontos: [], porId: new Map(), usuario: '', pronto: false
 };
 /* Unidades produtivas. Registros antigos, sem unidade, pertencem ao HUB. */
@@ -659,7 +659,7 @@ const OneDriveBackend = {
   },
   async iniciar() {
     if (location.protocol === 'file:') throw new Error('O login da Microsoft só funciona com a página publicada em https (cqi.giafferi.com.br)');
-    if (!S.set.odClientId) throw new Error('Informe o ID do aplicativo (Entra ID) na aba Armazenamento');
+    if (!S.set.odClientId) throw new Error('Base não configurada neste computador (engrenagem ⚙)');
     await this.carregarMsal();
     if (!this.app) {
       this.app = new msal.PublicClientApplication({auth: {clientId: S.set.odClientId, authority: 'https://login.microsoftonline.com/' + (S.set.odTenant || 'organizations'), redirectUri: location.origin + location.pathname},
@@ -767,7 +767,7 @@ const OneDriveBackend = {
 const SqlBackend = Object.assign(Object.create(OneDriveBackend), {
   nome: 'SQL (Azure)', app: null, conta: null, _meses: null,
   url(rotina) {
-    if (!S.set.sqlUrl) throw new Error('Informe o endereço da ponte SQL na aba Armazenamento');
+    if (!S.set.sqlUrl) throw new Error('Base não configurada neste computador (engrenagem ⚙)');
     return S.set.sqlUrl.replace(/\/+$/, '') + '/api/' + rotina;
   },
   async rotina(nome, params = {}) {   // executa uma rotina do banco; a ponte pode estar "dormindo" e demorar a primeira resposta
@@ -845,7 +845,10 @@ function conta() {
   if (S.set.modo === 'pasta') return nomeEstacao();
   return 'navegador';
 }
-function setConexao(estado, txt) { const c = $('#conexao'); c.className = estado; $('#conexaoTxt').textContent = txt; }
+function setConexao(estado, txt) {
+  const c = $('#conexao'); c.className = estado; $('#conexaoTxt').textContent = txt;
+  const b = $('#btnConectar'); if (b) b.style.display = estado === 'on' || S.set.modo !== 'sql' ? 'none' : '';
+}
 
 /* =====================================================================
    Carga da base
@@ -888,7 +891,7 @@ async function carregar() {
   } catch (e) {
     S.pronto = false; S.config = []; S.configTodos = []; S.equip = []; S.equipTodos = []; S.pontosTodos = []; S.registros = []; S.pontos = []; S.pontosPar = []; S.porId = new Map(); S.regras = {...REGRAS_PADRAO}; S.regrasBase = {...REGRAS_PADRAO}; S.histRegras = []; prepararHistorico();
     if (e.message === 'PERMISSAO') setConexao('err', 'Pasta precisa ser reautorizada (aba Armazenamento)');
-    else if (e.message === 'LOGIN') setConexao('err', 'Entre com a conta Microsoft (aba Armazenamento)');
+    else if (e.message === 'LOGIN') setConexao('err', 'Desconectado: clique em Conectar');
     else setConexao('err', 'Erro: ' + e.message);
     console.error(e);
   } finally {
@@ -914,7 +917,7 @@ async function anexarRegistros(regs) {
   atualizarConexao();
 }
 function atualizarConexao() {
-  setConexao('on', `${S.backend.nome}${S.set.modo === 'sql' && S.usuario ? ' · ' + S.usuario : ''} · ${S.pontos.length.toLocaleString('pt-BR')} resultados no ${UP()}`);
+  setConexao('on', `${S.set.modo === 'sql' ? 'Conectado' : 'Modo teste (só este navegador)'}${S.set.modo === 'sql' && S.usuario ? ' · ' + S.usuario : ''} · ${S.pontos.length.toLocaleString('pt-BR')} resultados no ${UP()}`);
 }
 
 /* =====================================================================
@@ -1119,7 +1122,7 @@ function mostrarAvisoSemBase() {
   const d = document.createElement('div'); d.className = 'aviso erro semBase';
   const od = S.set.modo === 'sql' && S.set.odClientId && S.set.sqlUrl;
   d.innerHTML = od ? `Você não está conectado à base ${S.set.modo === 'sql' ? 'SQL' : 'no OneDrive'}. <button class="prim peq" style="margin-left:8px">Entrar com a conta Microsoft</button>`
-    : 'A base não está conectada. Peça a quem administra o programa para configurar o <a href="#" onclick="irPara(\'base\');return false">Armazenamento</a>.';
+    : 'A base não está conectada. Peça a quem administra o programa para configurar pela engrenagem ⚙, no topo.';
   sec.prepend(d);
   const b = $('button', d); if (b) b.onclick = async () => {
     try { await S.backend.entrar(); await carregar(); $$('.semBase').forEach(x => x.remove()); renderTudo(); }
@@ -1564,7 +1567,6 @@ function renderHome() {
     ['regras', 'Regras de Westgard', 'Regras gerais e por analito, com vigência e histórico de alterações.', 'Gestão da qualidade'],
     ['rel', 'Relatórios', 'Relatório mensal ou por lote, com gráficos, ações corretivas e campos de assinatura.', 'Word ou PDF'],
     ['assist', 'Assistente', 'Escolha entre Carlito e Sidnelson, ajuste quando ele fala e edite as condutas sugeridas.', mascoteAtual().nome],
-    ['base', '🔒 Armazenamento', 'Onde ficam os registros, conexão com o OneDrive e reset de dados. Acesso com senha.', S.backend ? S.backend.nome : '']
   ];
   $('#hGrid').innerHTML = cards.map(([k, t, d, x, princ]) => `<button class="home-card${princ ? ' princ' : ''}" data-ir="${k}">${ic(k)}
     <span><b>${t}</b><span class="d">${d}</span><span class="x" style="display:block">${esc(x)}</span></span>${k === 'pend' && pend ? `<span class="cont">${pend}</span>` : ''}</button>`).join('');
@@ -3348,8 +3350,13 @@ function escolherMascote(inicial) {
     $('#dlg').showModal();
   });
 }
-$('#btnPref').onclick = () => irPara('assist');
-$('#btnPref').title = 'Configurar o assistente';
+$('#btnPref').onclick = () => irPara('base');
+$('#btnConectar').onclick = async () => {
+  const b = $('#btnConectar'); b.disabled = true; b.textContent = 'Conectando…';
+  try { await S.backend.entrar(); await carregar(); $$('.semBase').forEach(x => x.remove()); renderTudo(); }
+  catch (e) { toast('Não foi possível conectar: ' + (e.message || e), true, 7000); }
+  finally { b.disabled = false; b.textContent = 'Conectar'; }
+};
 (async function iniciar() {
   // janela de login da Microsoft (popup) volta para esta página: não inicializa o programa nela
   if (window.opener && window.opener !== window && /(code|error)=/.test(location.hash + location.search)) { document.body.innerHTML = '<p style="padding:20px">Concluindo login…</p>'; return; }
@@ -3362,7 +3369,7 @@ $('#btnPref').title = 'Configurar o assistente';
   if (naoConfig && baseLiberada()) irPara('base');
   else {
     irPara('home');
-    if (naoConfig && S.pronto) $('#sec-home').insertAdjacentHTML('afterbegin', `<div class="aviso info semBase">Este navegador ainda não está ligado à base do laboratório (os dados ficariam só neste computador). Peça a quem administra o programa para configurar o <a href="#" onclick="irPara('base');return false">🔒 Armazenamento</a>.</div>`);
+    if (naoConfig && S.pronto) $('#sec-home').insertAdjacentHTML('afterbegin', `<div class="aviso info semBase">Este navegador ainda não está ligado à base do laboratório (os dados ficariam só neste computador). Peça a quem administra o programa para configurar pela engrenagem ⚙, no topo.</div>`);
   }
 })();
 window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(() => { if (abaAtual === 'lj') renderLJ(); }, 250); });
