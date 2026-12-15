@@ -41,6 +41,7 @@ header button:hover{background:rgba(255,255,255,.2)}
 @media print{.upImp{display:block!important}}
 nav{background:#fff;border-bottom:1px solid var(--line);display:flex;gap:2px;padding:0 14px;overflow-x:auto;position:sticky;top:0;z-index:5}
 nav button{border:0;background:none;padding:12px 14px;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;border-radius:0;white-space:nowrap}
+nav .nav-div{flex:0 0 1px;align-self:center;height:22px;background:var(--line);margin:0 8px}
 nav button.ativo{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
 nav button .badge{background:var(--bad);color:#fff;border-radius:9px;padding:0 6px;font-size:11px;margin-left:5px}
 main{padding:18px 22px 60px;max-width:1500px;margin:0 auto}
@@ -69,6 +70,10 @@ tr.click{cursor:pointer} tr.click:hover td{background:#f7fafa}
 .chip.OK{background:var(--ok-bg);color:var(--ok)}
 .chip.ALERTA{background:var(--warn-bg);color:var(--warn)}
 .chip.PARALELO{background:#e8f0fc;color:#2f6fd6}
+.bal-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-2px 0 8px;padding:4px 6px;background:var(--soft);border-radius:8px;font-size:12.5px;color:var(--muted)}
+.bal-nav button{border:1px solid var(--line);background:#fff;border-radius:7px;width:30px;height:26px;padding:0;font-size:18px;line-height:1;cursor:pointer}
+.bal-nav button:hover{border-color:var(--accent);color:var(--accent)}
+.grade tr.foco-assist td{box-shadow:inset 0 2px 0 var(--accent),inset 0 -2px 0 var(--accent)}
 .grade tr.par td{background:#f3f7fe;border-top:none}
 .grade tr.par td:first-child{padding-left:22px}
 .par-card{border:1px solid #c9daf6;border-radius:12px;padding:12px 14px;margin-top:10px;background:#f7faff}
@@ -205,15 +210,17 @@ ol.passos li{margin-bottom:6px}
 </header>
 <nav id="abas">
   <button data-aba="home" class="ativo">Início</button>
-  <button data-aba="painel">Painel</button>
   <button data-aba="lancar">Lançamento diário</button>
   <button data-aba="lj">Levey-Jennings</button>
+  <button data-aba="painel">Painel de Avaliação</button>
   <button data-aba="pend">Pendências <span id="badgePend" class="badge" style="display:none"></span></button>
-  <button data-aba="rel">Relatório</button>
-  <button data-aba="regras">Regras de Westgard</button>
-  <button data-aba="assist">Assistente</button>
+  <span class="nav-div" aria-hidden="true"></span>
   <button data-aba="config">Cadastro de Controles</button>
-  <button data-aba="base">Armazenamento</button>
+  <button data-aba="regras">Regras de Westgard</button>
+  <button data-aba="rel">Relatórios</button>
+  <button data-aba="assist">Assistente</button>
+  <span class="nav-div" aria-hidden="true"></span>
+  <button data-aba="base">🔒 Armazenamento</button>
 </nav>
 <main>
 
@@ -377,6 +384,7 @@ ol.passos li{margin-bottom:6px}
       <label class="f" style="min-width:230px">Analito<select id="kCod"></select></label>
       <label class="f">Lote<input type="text" id="kLote" placeholder="nº do lote" style="width:140px"></label>
       <label class="f">Validade<input type="date" id="kVal"></label>
+      <label class="f">Responsável<input type="text" id="kResp" placeholder="seu nome" style="width:150px"></label>
       <button class="prim" id="kSalvar">Cadastrar lote</button>
     </div>
     <div class="linha" id="kAlvos" style="margin-top:10px;gap:18px"></div>
@@ -390,6 +398,7 @@ ol.passos li{margin-bottom:6px}
         <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="radio" name="modoAtiv" value="agora" checked style="width:auto"> Trocar agora</label>
         <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="radio" name="modoAtiv" value="paralelo" style="width:auto"> Rodar em paralelo por <input type="number" id="cNPar" min="2" max="60" style="width:62px;padding:2px 6px"> corridas</label>
       </div>
+      <label class="f">Responsável<input type="text" id="cResp" placeholder="seu nome" style="width:150px"></label>
       <button class="prim" id="cAtivar">Ativar</button>
       <button class="peq" id="cDescartar" title="Tirar o lote da reserva sem usar">Descartar</button>
       <span class="peq muted" id="cLoteInfo"></span>
@@ -991,8 +1000,29 @@ function setModoLanc(m) {
 }
 $$('input[name=modoLanc]').forEach(r => r.addEventListener('change', () => { setModoLanc(r.value); if (r.value === 'manual') renderLancar(); }));
 setModoLanc(S.set.modoLanc === 'importar' ? 'importar' : 'manual');
+/* Armazenamento protegido por senha (só o resumo SHA-256 fica no código). Vale até fechar a aba do navegador. */
+const SENHA_BASE = '207701db2d0be3a7ad02e5194094bfcffc5f3373cfb41082b11ab1b6392d69b3';
+const baseLiberada = () => { try { return sessionStorage.getItem('cqi_base_ok') === '1'; } catch { return !!window._baseOk; } };
+async function sha256(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+function pedirSenhaBase() {
+  $('#dTit').textContent = '🔒 Armazenamento';
+  $('#dCorpo').innerHTML = `<p>Esta área é restrita. Digite a senha para continuar.</p>
+    <label class="f" style="max-width:320px">Senha<input type="password" id="pwBase" autocomplete="off"></label>
+    <p class="peq" id="pwMsg" style="color:var(--bad);min-height:1.2em;margin:8px 0 0"></p>`;
+  $('#dRod').innerHTML = '<button id="dCancelar">Cancelar</button><button class="prim" id="pwOk">Entrar</button>';
+  const ok = async () => {
+    if (await sha256($('#pwBase').value) === SENHA_BASE) {
+      try { sessionStorage.setItem('cqi_base_ok', '1'); } catch { window._baseOk = true; }
+      $('#dlg').close(); irPara('base');
+    } else { $('#pwMsg').textContent = 'Senha incorreta.'; $('#pwBase').select(); }
+  };
+  $('#pwOk').onclick = ok; $('#pwBase').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+  $('#dCancelar').onclick = () => $('#dlg').close();
+  $('#dlg').showModal(); setTimeout(() => $('#pwBase').focus(), 30);
+}
 function irPara(aba) {
   if (aba === 'importar') { setModoLanc('importar'); aba = 'lancar'; }   // atalho antigo: abre o Lançamento no modo importação
+  if (aba === 'base' && !baseLiberada()) { pedirSenhaBase(); return; }
   abaAtual = aba;
   $$('#abas button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === aba));
   $$('main > section').forEach(s => s.classList.toggle('ativo', s.id === 'sec-' + aba));
@@ -1007,8 +1037,14 @@ function mostrarAvisoSemBase() {
   const sec = $('#sec-' + abaAtual);
   if (sec.querySelector('.semBase')) return;
   const d = document.createElement('div'); d.className = 'aviso erro semBase';
-  d.innerHTML = 'A base não está conectada. Vá em <a href="#" onclick="irPara(\'base\');return false">Armazenamento</a> para configurar onde os registros ficam.';
+  const od = S.set.modo === 'onedrive' && S.set.odClientId;
+  d.innerHTML = od ? 'Você não está conectado à base no OneDrive. <button class="prim peq" style="margin-left:8px">Entrar com a conta Microsoft</button>'
+    : 'A base não está conectada. Peça a quem administra o programa para configurar o <a href="#" onclick="irPara(\'base\');return false">Armazenamento</a>.';
   sec.prepend(d);
+  const b = $('button', d); if (b) b.onclick = async () => {
+    try { await OneDriveBackend.entrar(); await carregar(); $$('.semBase').forEach(x => x.remove()); renderTudo(); }
+    catch (e) { toast('Não foi possível entrar: ' + (e.message || e), true); }
+  };
 }
 $('#btnRecarregar').onclick = () => carregar();
 
@@ -1038,7 +1074,7 @@ function preencherSelects() {
    analitos da corrida, lote, alvo, tendência, dispersão) e sugere condutas.
    Os textos das sugestões são editáveis na aba Assistente (cqi_sugestoes.txt).
    ===================================================================== */
-const LOTES_FILE = 'cqi_lotes.txt', LOTE_COLS = ['evento', 'id', 'registrado_em', 'up', 'equipamento', 'codigo', 'nivel', 'lote', 'validade', 'media', 'dp', 'usuario', 'n_corridas'];
+const LOTES_FILE = 'cqi_lotes.txt', LOTE_COLS = ['evento', 'id', 'registrado_em', 'up', 'equipamento', 'codigo', 'nivel', 'lote', 'validade', 'media', 'dp', 'usuario', 'n_corridas', 'conta'];
 const SUG_FILE = 'cqi_sugestoes.txt', SUG_COLS = ['situacao', 'texto', 'up', 'atualizado_em', 'usuario'];
 const SITUACOES = {
   aleatorio: 'Erro aleatório (1-3s, R-4s)',
@@ -1233,14 +1269,14 @@ $('#sgSalvar').onclick = async () => {
   if (!S.pronto) return toast('Base não conectada', true);
   const k = $('#sgSit').value, linhas = $('#sgTxt').value.split('\n').map(t => t.trim()).filter(Boolean);
   if (!linhas.length) return toast('Escreva ao menos uma conduta', true);
-  const r = {situacao: k, texto: linhas.join(' ¶ '), up: UP(), atualizado_em: isoAgora(), usuario: S.set.operador || S.usuario || ''};
+  const r = {situacao: k, texto: linhas.join(' ¶ '), up: UP(), atualizado_em: isoAgora(), usuario: S.usuario || ''};
   try { await S.backend.anexar(SUG_FILE, SUG_COLS.join('\t'), linhaTSV(r, SUG_COLS) + '\n'); S.sugestoes.push(r); renderSugCfg(); toast('Sugestões salvas'); }
   catch (e) { toast('Erro: ' + e.message, true); }
 };
 $('#sgPadrao').onclick = async () => {
   if (!S.pronto) return;
   const k = $('#sgSit').value;
-  const r = {situacao: k, texto: SUG_PADRAO[k].join(' ¶ '), up: UP(), atualizado_em: isoAgora(), usuario: S.set.operador || S.usuario || ''};
+  const r = {situacao: k, texto: SUG_PADRAO[k].join(' ¶ '), up: UP(), atualizado_em: isoAgora(), usuario: S.usuario || ''};
   try { await S.backend.anexar(SUG_FILE, SUG_COLS.join('\t'), linhaTSV(r, SUG_COLS) + '\n'); S.sugestoes.push(r); renderSugCfg(); toast('Texto padrão restaurado'); }
   catch (e) { toast('Erro: ' + e.message, true); }
 };
@@ -1366,12 +1402,21 @@ function quaPosLancamento(novos) {
   if ('lanc:' + chave === Quali.ultimo) return;
   Quali.ultimo = 'lanc:' + chave;
   clearTimeout(quaPosLancamento._t);
-  quaPosLancamento._t = setTimeout(() => {
-    const p = rej[0], dg = diagnosticar(p, novos);
-    const outros = rej.length > 1 ? `<br><span class="muted">Mais ${rej.length - 1} rejeitado(s): ${esc(uniq(rej.slice(1).map(q => q.codigo + ' ' + q.nivel.split(' ').slice(0, 2).join(' '))).join(', '))}.</span>` : '';
-    Quali.falar(`Opa! <b>${esc(p.codigo)} · ${esc(p.nivel)}</b> violou <b>${esc(p.regras.join(' '))}</b> (z ${fmt(p.z, 2)}).<br>Minha leitura: <b>${esc(dg.titulo)}</b>.${outros}`,
-      [{t: 'Ver condutas', fn: () => abrirAssistLanc(p)}, {t: 'Depois'}], {auto: true, humor: 'preocupado'});
-  }, 700);
+  quaPosLancamento._t = setTimeout(() => mostrarRejLanc(rej, novos, 0, true), 700);
+}
+/* um rejeitado por vez, com setas para voltar e prosseguir */
+function mostrarRejLanc(rej, novos, i, auto = false) {
+  const n = rej.length; i = (i + n) % n;
+  const p = rej[i], dg = diagnosticar(p, novos);
+  const nav = n > 1 ? `<div class="bal-nav"><button data-nav="-1" title="Anterior" aria-label="Anterior">‹</button><span><b>${i + 1}</b> de ${n} rejeitados</span><button data-nav="1" title="Próximo" aria-label="Próximo">›</button></div>` : '';
+  const abre = i === 0 ? 'Opa! ' : '';
+  Quali.falar(`${nav}${abre}<b>${esc(p.codigo)} · ${esc(p.nivel)}</b> violou <b>${esc(p.regras.join(' '))}</b> (z ${fmt(p.z, 2)}).<br>Minha leitura: <b>${esc(dg.titulo)}</b>.`,
+    [{t: 'Ver condutas', fn: () => abrirAssistLanc(p)}, ...(n > 1 && i < n - 1 ? [{t: 'Próximo ›', fn: () => mostrarRejLanc(rej, novos, i + 1)}] : [{t: 'Depois'}])],
+    {auto, humor: 'preocupado'});
+  $$('#balao [data-nav]').forEach(b => b.onclick = ev => { ev.stopPropagation(); mostrarRejLanc(rej, novos, i + +b.dataset.nav); });
+  const tr = $(`#lGrade tr[data-cod="${CSS.escape(p.codigo)}"]:not(.par)`);
+  $$('#lGrade tr.foco-assist').forEach(t => t.classList.remove('foco-assist'));
+  if (tr && $('#balao').classList.contains('on')) { tr.classList.add('foco-assist'); tr.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
 }
 function quaInicio() {
   const pend = S.pontos.filter(p => p.status === 'REJEITADO' && !temAcao(p));
@@ -1422,13 +1467,13 @@ function renderHome() {
     ['lancar', 'Lançamento diário', 'Digite os resultados do dia ou importe o arquivo do equipamento, com avaliação de Westgard na hora.', `${hojeN} resultado(s) hoje`, true],
     ['importar', 'Importar do equipamento', 'Envie o arquivo exportado pelos hematológicos Mindray (BC-6000, BC-6200).', 'Arquivo CSV do equipamento'],
     ['lj', 'Levey-Jennings', 'Gráficos por analito e nível, com as regras violadas e registro de ações.', `${ativos} analito(s) ativos`],
-    ['painel', 'Painel do mês', 'Situação de todos os analitos: CV, viés, rejeições e alertas.', `${eqs} equipamento(s)`],
+    ['painel', 'Painel de Avaliação', 'Situação de todos os analitos: CV, viés, rejeições e alertas.', `${eqs} equipamento(s)`],
     ['pend', 'Pendências', 'Corridas rejeitadas que ainda não têm ação corretiva registrada.', pend ? `${pend} pendente(s)` : 'Nenhuma pendência'],
-    ['rel', 'Relatório', 'Relatório mensal ou por lote, com gráficos, ações corretivas e campos de assinatura.', 'Word ou PDF'],
-    ['regras', 'Regras de Westgard', 'Regras gerais e por analito, com vigência e histórico de alterações.', 'Gestão da qualidade'],
-    ['assist', 'Assistente', 'Escolha entre Carlito e Sidnelson, ajuste quando ele fala e edite as condutas sugeridas.', mascoteAtual().nome],
     ['config', 'Cadastro de Controles', 'Lotes, validades, analitos, níveis e média e DP alvo.', 'Gestão da qualidade'],
-    ['base', 'Armazenamento', 'Onde ficam os registros, conexão com o OneDrive e reset de dados.', S.backend ? S.backend.nome : '']
+    ['regras', 'Regras de Westgard', 'Regras gerais e por analito, com vigência e histórico de alterações.', 'Gestão da qualidade'],
+    ['rel', 'Relatórios', 'Relatório mensal ou por lote, com gráficos, ações corretivas e campos de assinatura.', 'Word ou PDF'],
+    ['assist', 'Assistente', 'Escolha entre Carlito e Sidnelson, ajuste quando ele fala e edite as condutas sugeridas.', mascoteAtual().nome],
+    ['base', '🔒 Armazenamento', 'Onde ficam os registros, conexão com o OneDrive e reset de dados. Acesso com senha.', S.backend ? S.backend.nome : '']
   ];
   $('#hGrid').innerHTML = cards.map(([k, t, d, x, princ]) => `<button class="home-card${princ ? ' princ' : ''}" data-ir="${k}">${ic(k)}
     <span><b>${t}</b><span class="d">${d}</span><span class="x" style="display:block">${esc(x)}</span></span>${k === 'pend' && pend ? `<span class="cont">${pend}</span>` : ''}</button>`).join('');
@@ -2137,7 +2182,13 @@ const lotesParalelo = () => estadoLotes().filter(r => r.estado === 'P');
 function parDe(eq, cod, niv, lote) { return lotesParalelo().find(r => r.equipamento === eq && r.codigo === cod && r.nivel === niv && (!lote || mesmoLote(r.lote, lote))); }
 function serieParalelo(r) { return (S.pontosPar || []).filter(p => !p.excluido && p.equipamento === r.equipamento && p.codigo === r.codigo && p.nivel === r.nivel && mesmoLote(p.lote, r.lote)).sort(cmpPonto); }
 const mesmoLote = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+function respLote(sel) {   // nome digitado no campo Responsável (obrigatório)
+  const v = $(sel).value.trim();
+  if (!v) { toast('Informe o responsável', true); $(sel).focus(); return null; }
+  return v;
+}
 async function anexarLotes(regs) {
+  regs = regs.map(r => ({...r, conta: conta()}));
   await S.backend.anexar(LOTES_FILE, LOTE_COLS.join('\t'), regs.map(r => linhaTSV({...r, media: numTxt(r.media), dp: numTxt(r.dp)}, LOTE_COLS)).join('\n') + '\n');
   S.lotes = (S.lotes || []).concat(regs);
 }
@@ -2160,7 +2211,7 @@ $('#kSalvar').onclick = async () => {
   }
   const usado = novos.filter(c => S.pontos.some(p => p.equipamento === c.equipamento && p.codigo === c.codigo && p.nivel === c.nivel && mesmoLote(p.lote, lote)));
   if (usado.length && !confirm(`O lote ${lote} já foi usado antes em ${usado.length} linha(s) e depois substituído. Cadastrar de novo?`)) return;
-  const agora = isoAgora(), usu = S.set.operador || S.usuario || '';
+  const agora = isoAgora(), usu = respLote('#kResp'); if (!usu) return;
   const regs = novos.map(c => { const [m, d] = alvos.get(c) || [NaN, NaN];
     return {evento: 'R', id: uid(), registrado_em: agora, up: UP(), equipamento: c.equipamento, codigo: c.codigo, nivel: c.nivel, lote, validade: val, media: cod ? m : NaN, dp: cod ? d : NaN, usuario: usu}; });
   try { await anexarLotes(regs); } catch (e) { return toast('Erro: ' + e.message, true); }
@@ -2188,7 +2239,8 @@ $('#cLoteSel').onchange = () => renderReserva();
 $('#cAtivar').onclick = async () => {
   if (!S.pronto) return toast('Base não conectada', true);
   const rs = gruposReserva().get($('#cLoteSel').value); if (!rs) return;
-  if (($('input[name=modoAtiv]:checked') || {}).value === 'paralelo') return iniciarParalelo(rs);
+  const usu = respLote('#cResp'); if (!usu) return;
+  if (($('input[name=modoAtiv]:checked') || {}).value === 'paralelo') return iniciarParalelo(rs, usu);
   const pares = rs.map(r => [r, S.config.find(c => c.equipamento === r.equipamento && c.codigo === r.codigo && c.nivel === r.nivel)]).filter(([, c]) => c);
   if (!pares.length) return toast('Os analitos deste lote não estão mais no cadastro', true);
   const antigos = [...new Set(pares.map(([, c]) => c.lote).filter(Boolean))];
@@ -2198,7 +2250,7 @@ $('#cAtivar').onclick = async () => {
     c.lote = r.lote; c.validade = r.validade; c.inicio = hoje();
     if (isFinite(m) && d > 0) { c.media = m; c.dp = d; } else { c.media = NaN; c.dp = NaN; }
   }
-  const evs = pares.map(([r]) => ({...r, evento: 'A', registrado_em: isoAgora(), usuario: S.set.operador || S.usuario || ''}));
+  const evs = pares.map(([r]) => ({...r, evento: 'A', registrado_em: isoAgora(), usuario: usu}));
   S.cfgDestaque = new Set(pares.map(([, c]) => c));
   $('#cEquip').value = rs[0].equipamento; $('#cBusca').value = '';
   const faltam = pares.filter(([, c]) => !(c.dp > 0) || !isFinite(c.media)).length;
@@ -2214,14 +2266,14 @@ $('#cAtivar').onclick = async () => {
   }
   Quali.falar(sorteia(FRASES_LOTE_NOVO) + (faltam ? '<br><span class="peq">Só falta preencher a média e o DP do lote novo na tabela.</span>' : ''), [], {tempo: 6000, auto: true});
 };
-async function iniciarParalelo(rs) {
+async function iniciarParalelo(rs, usu) {
   const N = Math.round(+$('#cNPar').value);
   if (!(N >= 2 && N <= 60)) return toast('Informe o número de corridas do paralelo (2 a 60)', true);
   const semCfg = rs.filter(r => !S.config.some(c => c.equipamento === r.equipamento && c.codigo === r.codigo && c.nivel === r.nivel));
   if (semCfg.length === rs.length) return toast('Os analitos deste lote não estão mais no cadastro', true);
   if (!confirm(`Rodar o lote ${rs[0].lote} em paralelo por ${N} corridas?\n\nO lote atual continua valendo na rotina. No Lançamento diário aparece uma linha extra para o lote novo; ao completar ${N} corridas, a média e o DP são calculados para você concluir a troca.`)) return;
   S.set.nParalelo = N; salvarSettings();
-  try { await anexarLotes(rs.filter(r => !semCfg.includes(r)).map(r => ({...r, evento: 'P', registrado_em: isoAgora(), usuario: S.set.operador || S.usuario || '', n_corridas: N}))); } catch (e) { return toast('Erro: ' + e.message, true); }
+  try { await anexarLotes(rs.filter(r => !semCfg.includes(r)).map(r => ({...r, evento: 'P', registrado_em: isoAgora(), usuario: usu, n_corridas: N}))); } catch (e) { return toast('Erro: ' + e.message, true); }
   renderReserva(); renderLote();
   toast(`Lote ${rs[0].lote} em paralelo por ${N} corridas`);
   Quali.falar(sorteia(FRASES_PARALELO).replace('{N}', N), [], {tempo: 7000, auto: true});
@@ -2251,7 +2303,7 @@ function renderParalelo() {
     const prontos = linhas.filter(x => x.st.n >= N).length;
     return `<div class="par-card" data-pg="${esc(k)}">
       <div class="linha" style="align-items:center;margin-bottom:6px"><b>🧪 Lote ${esc(rs[0].lote)} em paralelo</b><span class="peq muted">${esc(rs[0].equipamento)} · ${N} corridas · desde ${brData(String(rs[0].desde).slice(0, 10))} · ${prontos} de ${linhas.length} linha(s) completas</span>
-        <span style="margin-left:auto;display:flex;gap:8px"><button class="prim peq" data-concluir="${esc(k)}">Concluir troca</button><button class="peq" data-encerrar="${esc(k)}">Encerrar sem trocar</button></span></div>
+        <span style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="peq muted">responsável: campo acima</span><button class="prim peq" data-concluir="${esc(k)}">Concluir troca</button><button class="peq" data-encerrar="${esc(k)}">Encerrar sem trocar</button></span></div>
       <div class="tab-wrap" style="max-height:300px"><table><thead><tr><th>Analito</th><th>Nível</th><th>Corridas</th><th>Média obtida</th><th>DP obtido</th><th>CV</th><th>Média a adotar</th><th>DP a adotar</th></tr></thead><tbody>
       ${linhas.map(({r, st}, j) => { const d = casas(st.dp);
         return `<tr><td><b>${esc(r.codigo)}</b></td><td>${esc(r.nivel)}</td><td>${st.n >= N ? `<span class="chip OK">${st.n}/${N}</span>` : `${st.n}/${N}`}</td><td>${st.n ? fmt(st.media, d) : '—'}</td><td>${st.n >= 2 ? fmt(st.dp, d + 1) : '—'}</td><td>${st.n >= 2 ? fmt(st.cv, 2) + '%' : '—'}</td>
@@ -2262,7 +2314,7 @@ function renderParalelo() {
 $('#cParalelo').addEventListener('click', async e => {
   const bc = e.target.closest('[data-concluir]'), be = e.target.closest('[data-encerrar]'); if (!bc && !be) return;
   const k = (bc || be).dataset.concluir || (bc || be).dataset.encerrar, rs = gruposParalelo().get(k); if (!rs) return;
-  const card = e.target.closest('.par-card'), usu = S.set.operador || S.usuario || '';
+  const card = e.target.closest('.par-card'), usu = respLote('#cResp'); if (!usu) return;
   if (be) {
     if (!confirm(`Encerrar o paralelo do lote ${rs[0].lote} sem trocar? O lote atual continua na rotina e os resultados do paralelo ficam guardados.`)) return;
     try { await anexarLotes(rs.map(r => ({...r, evento: 'X', registrado_em: isoAgora(), usuario: usu}))); } catch (err) { return toast('Erro: ' + err.message, true); }
@@ -2296,8 +2348,9 @@ function avisarParaleloPronto(antes) {   // chamado após salvar a corrida
 function paralelosProntos() { const m = new Map(); for (const [k, rs] of gruposParalelo()) { const N = +rs[0].n_corridas || 20; m.set(k, rs.every(r => serieParalelo(r).length >= N)); } return m; }
 $('#cDescartar').onclick = async () => {
   const rs = gruposReserva().get($('#cLoteSel').value); if (!rs) return;
+  const usu = respLote('#cResp'); if (!usu) return;
   if (!confirm(`Descartar o lote ${rs[0].lote} (${rs[0].equipamento}) da reserva? Ele não será usado.`)) return;
-  try { await anexarLotes(rs.map(r => ({...r, evento: 'X', registrado_em: isoAgora(), usuario: S.set.operador || S.usuario || ''}))); } catch (e) { return toast('Erro: ' + e.message, true); }
+  try { await anexarLotes(rs.map(r => ({...r, evento: 'X', registrado_em: isoAgora(), usuario: usu}))); } catch (e) { return toast('Erro: ' + e.message, true); }
   renderReserva(); renderLote(); toast(`Lote ${rs[0].lote} descartado da reserva`);
 };
 function renderHistorico() {
@@ -2409,7 +2462,6 @@ function renderRegras() {
   opcoes('#rgCod', analitosUP().filter(c => c.equipamento === eq).map(c => [c.codigo, c.analito && c.analito !== c.codigo ? `${c.codigo} – ${c.analito}` : c.codigo]), $('#rgCod').value);
   opcoes('#rgPreset', Object.entries(PRESETS_REGRAS).filter(([k]) => tipo === 'analito' || k !== 'geral').map(([k, [n]]) => [k, n]), '', '— escolher —');
   if (!$('#rgVig').value) $('#rgVig').value = hoje();
-  if (!$('#rgUsu').value) $('#rgUsu').value = S.set.operador || S.usuario || '';
   const G = S.regras || REGRAS_PADRAO;
   let atual = {}, status;
   if (tipo === 'geral') {
@@ -2499,7 +2551,7 @@ function abrirRegrasAnalito(c) {
     </tbody></table>
     <div class="linha" style="margin-top:12px">
       <label class="f">Vigência a partir de<input type="date" id="rVig" value="${hoje()}"></label>
-      <label class="f">Responsável<input id="rUsu" value="${esc(S.set.operador || S.usuario || '')}" style="width:170px"></label>
+      <label class="f">Responsável<input id="rUsu" placeholder="seu nome" style="width:170px"></label>
       <label class="f" style="flex:1;min-width:200px">Motivo<input id="rObs" placeholder="ex.: Sigma 6,2 em nov/2026"></label>
     </div>
     <p class="muted peq" style="margin-top:10px">Referência (Westgard): Sigma = (ETa% − |viés%|) ÷ CV%. Quanto maior o Sigma, menos regras são necessárias e menor a falsa rejeição.</p>
@@ -2964,7 +3016,6 @@ function renderReset() {
   const sel = $('#rsEscopo'); const atual = sel.value;
   sel.innerHTML = UNIDADES.map(([c, n]) => `<option value="${c}">Somente ${c} – ${esc(n)}</option>`).join('') + '<option value="*">Todas as unidades</option>';
   sel.value = atual || UP() || UNIDADES[0][0];
-  if (!$('#rsUsu').value) $('#rsUsu').value = S.set.operador || S.usuario || '';
 }
 async function resetarDados(escopo, usuario) {
   const d = new Date(), ts = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
@@ -3100,7 +3151,13 @@ $('#btnPref').title = 'Configurar o assistente';
   if (!MASCOTES[S.set.mascote]) await escolherMascote(true);
   renderUP();
   await carregar();
-  if (!S.pronto || (!S.config.length && S.set.modo === 'local')) irPara('base'); else irPara('home');
+  const od = S.set.modo === 'onedrive' && S.set.odClientId;
+  const naoConfig = (!S.pronto && !od) || (S.pronto && !S.config.length && S.set.modo === 'local');
+  if (naoConfig && baseLiberada()) irPara('base');
+  else {
+    irPara('home');
+    if (naoConfig && S.pronto) $('#sec-home').insertAdjacentHTML('afterbegin', `<div class="aviso info semBase">Este navegador ainda não está ligado à base do laboratório (os dados ficariam só neste computador). Peça a quem administra o programa para configurar o <a href="#" onclick="irPara('base');return false">🔒 Armazenamento</a>.</div>`);
+  }
 })();
 window.addEventListener('resize', () => { clearTimeout(window._rz); window._rz = setTimeout(() => { if (abaAtual === 'lj') renderLJ(); }, 250); });
 </script>
