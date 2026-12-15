@@ -177,10 +177,12 @@ ol.passos li{margin-bottom:6px}
   main{padding:0} .card{border:0;padding:0;break-inside:avoid}
   section{display:none!important} section.ativo{display:block!important}
 }
-#cTab th:last-child, #cTab td:last-child { position: sticky; right: 0; width: 104px; min-width: 104px; background: var(--card); z-index: 1; }
-#cTab th:nth-last-child(2), #cTab td:nth-last-child(2) { position: sticky; right: 104px; width: 56px; min-width: 56px; text-align: center; background: var(--card); box-shadow: -6px 0 8px -6px rgba(0,0,0,.18); z-index: 1; }
-#cTab thead th:last-child, #cTab thead th:nth-last-child(2) { z-index: 2; }
-#cTab tr[style*="accent-2"] td:last-child, #cTab tr[style*="accent-2"] td:nth-last-child(2) { background: var(--accent-2); }
+.cg-topo td{background:var(--accent-2)!important;border-top:2px solid var(--accent);padding:7px 10px}
+.cg-linha{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--ink)}
+.cg-linha label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:0}
+.cg-linha input{padding:3px 7px;font-size:13px;font-weight:600;background:#fff;height:auto}
+.cg-linha span{color:var(--muted)} .cg-linha b{color:var(--ink)}
+.cg-bol{color:var(--accent)!important;font-size:18px;line-height:1}
 </style>
 </head>
 <body>
@@ -364,7 +366,7 @@ ol.passos li{margin-bottom:6px}
 <section id="sec-config">
   <div class="card">
     <h2>Cadastrar lote de controle <span class="upNome"></span></h2>
-    <p class="muted peq" style="margin-top:-6px">O lote vale para todos os níveis do analito. Ao cadastrar um lote novo, ele substitui o lote anterior na tabela abaixo. Os resultados já lançados continuam com o lote, a média e o DP da época.</p>
+    <p class="muted peq" style="margin-top:-6px">O lote vale para todos os níveis do analito. Ao cadastrar, ele fica <b>de reserva</b>; quando for começar a usá-lo, escolha-o em <b>Lote em reserva</b> e clique em <b>Ativar</b>: aí ele substitui o lote anterior na tabela abaixo. Os resultados já lançados continuam com o lote, a média e o DP da época.</p>
     <div class="linha" style="align-items:flex-end">
       <label class="f">Equipamento<select id="kEq"></select></label>
       <label class="f" style="min-width:230px">Analito<select id="kCod"></select></label>
@@ -377,14 +379,19 @@ ol.passos li{margin-bottom:6px}
   </div>
   <div class="card">
     <h2>Analitos, níveis e valores-alvo <span class="upNome"></span></h2>
+    <div class="linha" style="margin-bottom:10px;align-items:flex-end">
+      <label class="f" style="min-width:420px">Lote em reserva<select id="cLoteSel"></select></label>
+      <button class="prim" id="cAtivar">Ativar</button>
+      <button class="peq" id="cDescartar" title="Tirar o lote da reserva sem usar">Descartar</button>
+      <span class="peq muted" id="cLoteInfo"></span>
+    </div>
     <div class="linha" style="margin-bottom:10px">
       <label class="f">Equipamento<select id="cEquip"></select></label>
       <label class="f">Buscar<input type="text" id="cBusca" placeholder="código ou nome"></label>
       <button id="cNovo">+ Adicionar linha</button>
-      <button id="cPadrao">Carregar lista de testes</button>
       <button class="prim" id="cSalvar">Salvar cadastro</button>
     </div>
-    <div class="aviso info peq">Cada resultado guarda a média, o DP e o lote vigentes no momento do lançamento. Para trocar de lote, use o <b>Cadastrar lote de controle</b> acima: o histórico anterior continua correto. <b>Início</b> é a data em que o lote foi cadastrado (em itálico, quando estimada pelo primeiro resultado com esse lote).</div>
+    <div class="aviso info peq">Cada resultado guarda a média, o DP e o lote vigentes no momento do lançamento. Para trocar de lote, cadastre o lote novo acima (ele fica de reserva) e clique em <b>Ativar</b> quando começar a usá-lo: o lote anterior sai da tabela e o histórico continua correto. <b>Início</b> é a data em que o lote foi ativado (em itálico, quando estimada pelo primeiro resultado com esse lote).</div>
     <div class="linha" id="cSelBar" style="display:none;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--accent-2);align-items:center">
       <b class="peq" id="cSelN">0 selecionados</b>
       <button class="peq" id="cSelTodos">Selecionar todos</button>
@@ -779,6 +786,7 @@ async function carregar() {
     S.regrasBase = {...S.regras};                       // arquivo antigo/atual: vale quando não há histórico
     S.histRegras = lerTSV(await S.backend.ler(HIST_FILE), HIST_COLS);
     S.sugestoes = lerTSV(await S.backend.ler(SUG_FILE), SUG_COLS);
+    S.lotes = lerTSV(await S.backend.ler(LOTES_FILE), LOTE_COLS);
     prepararHistorico();
     let nomes = await S.backend.listar(RES_PREFIX);
     const meses = +S.set.meses;
@@ -1017,6 +1025,7 @@ function preencherSelects() {
    analitos da corrida, lote, alvo, tendência, dispersão) e sugere condutas.
    Os textos das sugestões são editáveis na aba Assistente (cqi_sugestoes.txt).
    ===================================================================== */
+const LOTES_FILE = 'cqi_lotes.txt', LOTE_COLS = ['evento', 'id', 'registrado_em', 'up', 'equipamento', 'codigo', 'nivel', 'lote', 'validade', 'media', 'dp', 'usuario'];
 const SUG_FILE = 'cqi_sugestoes.txt', SUG_COLS = ['situacao', 'texto', 'up', 'atualizado_em', 'usuario'];
 const SITUACOES = {
   aleatorio: 'Erro aleatório (1-3s, R-4s)',
@@ -2028,7 +2037,7 @@ $('#penTab').addEventListener('click', e => { const t = e.target.closest('[data-
    ===================================================================== */
 const NOMES_REGRAS = {'1-2s': '1-2s (um ponto além de ±2 DP)', '1-3s': '1-3s (um ponto além de ±3 DP)', '2-2s': '2-2s (dois pontos além de 2 DP, mesmo lado)', 'R-4s': 'R-4s (amplitude > 4 DP na corrida)', '4-1s': '4-1s (quatro pontos além de 1 DP, mesmo lado)', 'Nx': 'Nx (N pontos do mesmo lado da média)', '7T': '7T (tendência de 7 pontos)'};
 function renderConfig() {
-  renderLote(); renderCfgTab();
+  renderLote(); renderReserva(); renderCfgTab();
 }
 /* ---- cadastro de lote ---- */
 const FRASES_LOTE_REPETIDO = [
@@ -2065,20 +2074,39 @@ function renderLote() {
       <label class="f">Média alvo<input type="text" data-km="${j}" inputmode="decimal" style="width:100px"></label>
       <label class="f">DP alvo<input type="text" data-kd="${j}" inputmode="decimal" style="width:90px"></label></div>`).join('') : '';
   const ini = l.map(inicioLote).filter(Boolean).sort((a, b) => a.d.localeCompare(b.d))[0];
-  $('#kInfo').innerHTML = !l.length ? 'Nenhum analito cadastrado para este equipamento.'
+  const resv = [...new Set(lotesReserva().filter(r => r.equipamento === eq && (!cod || r.codigo === cod)).map(r => r.lote))];
+  const resTxt = resv.length ? ` · <b style="color:var(--accent)">na reserva: ${esc(resv.join(', '))}</b>` : '';
+  $('#kInfo').innerHTML = (!l.length ? 'Nenhum analito cadastrado para este equipamento.'
     : cod ? `Lote atual: <b>${esc(lotes.join(', ') || '—')}</b>${l[0].validade ? ` · validade ${brData(l[0].validade)}` : ''}${ini ? ` · em uso desde ${brData(ini.d)}` : ''} · ${l.length} nível(is). Média e DP do lote novo podem ser preenchidos aqui ou depois, na tabela.`
-    : `${new Set(l.map(c => c.codigo)).size} analito(s), ${l.length} linha(s) com todos os níveis · lote(s) atual(is): <b>${esc(lotes.join(', ') || '—')}</b>. Para vários analitos, a média e o DP do lote novo são preenchidos depois, na tabela.`;
+    : `${new Set(l.map(c => c.codigo)).size} analito(s), ${l.length} linha(s) com todos os níveis · lote(s) atual(is): <b>${esc(lotes.join(', ') || '—')}</b>. Para vários analitos, a média e o DP do lote novo são preenchidos depois, na tabela.`) + resTxt;
 }
 $('#kEq').onchange = () => { $('#kCod').value = ''; renderLote(); };
 $('#kCod').onchange = () => renderLote();
+const FRASES_LOTE_RESERVA = [
+  'Lote guardado na reserva. 📦 Quando for usar, é só ativar lá embaixo.',
+  'Anotado! Esse lote fica no banco de reservas esperando a vez de entrar em campo. ⚽',
+  'Lote na geladeira, prontinho para quando precisar. 🧊',
+  'Reserva feita! É só clicar em Ativar no dia da troca. 🗓️'
+];
+function lotesReserva() {   // reservas ainda não ativadas nem descartadas, da unidade atual
+  const fim = new Set((S.lotes || []).filter(r => r.evento !== 'R').map(r => r.id));
+  return (S.lotes || []).filter(r => r.evento === 'R' && !fim.has(r.id) && (r.up || UP_PADRAO) === UP());
+}
+const mesmoLote = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+async function anexarLotes(regs) {
+  await S.backend.anexar(LOTES_FILE, LOTE_COLS.join('\t'), regs.map(r => linhaTSV({...r, media: numTxt(r.media), dp: numTxt(r.dp)}, LOTE_COLS)).join('\n') + '\n');
+  S.lotes = (S.lotes || []).concat(regs);
+}
 $('#kSalvar').onclick = async () => {
+  if (!S.pronto) return toast('Base não conectada', true);
   const lote = $('#kLote').value.trim(), val = $('#kVal').value, cod = $('#kCod').value;
   if (!lote) return toast('Informe o número do lote', true);
   if (!val) return toast('Informe a data de validade do lote', true);
   if (val < hoje() && !confirm(`A validade informada (${brData(val)}) já passou. Cadastrar mesmo assim?`)) return;
   const alvo = linhasLote(); if (!alvo.length) return toast('Nenhum analito cadastrado para este equipamento', true);
-  const igual = c => (c.lote || '').trim().toLowerCase() === lote.toLowerCase();
-  const novos = alvo.filter(c => !igual(c)), repet = alvo.length - novos.length;
+  const res = lotesReserva();
+  const jaTem = c => mesmoLote(c.lote, lote) || res.some(r => r.equipamento === c.equipamento && r.codigo === c.codigo && r.nivel === c.nivel && mesmoLote(r.lote, lote));
+  const novos = alvo.filter(c => !jaTem(c)), repet = alvo.length - novos.length;
   const alvos = new Map(alvo.slice().sort((a, b) => a.nivel.localeCompare(b.nivel)).map((c, j) => [c, [num($(`[data-km="${j}"]`)?.value || ''), num($(`[data-kd="${j}"]`)?.value || '')]]));
   if (cod) for (const [c, [m, d]] of alvos) if (isFinite(m) !== isFinite(d) || (isFinite(d) && !(d > 0))) return toast(`${c.nivel}: informe média e DP juntos, com DP maior que zero (ou deixe os dois em branco)`, true);
   if (!novos.length) {
@@ -2086,25 +2114,66 @@ $('#kSalvar').onclick = async () => {
     Quali.falar(`<b>Opa! Lote já cadastrado!</b><br>${sorteia(FRASES_LOTE_REPETIDO)}`, [], {tempo: 6000, auto: true, humor: 'preocupado'});
     return;
   }
-  const usado = novos.filter(c => S.pontos.some(p => p.equipamento === c.equipamento && p.codigo === c.codigo && p.nivel === c.nivel && (p.lote || '').trim().toLowerCase() === lote.toLowerCase()));
+  const usado = novos.filter(c => S.pontos.some(p => p.equipamento === c.equipamento && p.codigo === c.codigo && p.nivel === c.nivel && mesmoLote(p.lote, lote)));
   if (usado.length && !confirm(`O lote ${lote} já foi usado antes em ${usado.length} linha(s) e depois substituído. Cadastrar de novo?`)) return;
-  for (const c of novos) {
-    const [m, d] = alvos.get(c) || [NaN, NaN];
-    c.lote = lote; c.validade = val; c.inicio = hoje();
-    if (cod && isFinite(m)) { c.media = m; c.dp = d; } else { c.media = NaN; c.dp = NaN; }
-  }
+  const agora = isoAgora(), usu = S.set.operador || S.usuario || '';
+  const regs = novos.map(c => { const [m, d] = alvos.get(c) || [NaN, NaN];
+    return {evento: 'R', id: uid(), registrado_em: agora, up: UP(), equipamento: c.equipamento, codigo: c.codigo, nivel: c.nivel, lote, validade: val, media: cod ? m : NaN, dp: cod ? d : NaN, usuario: usu}; });
+  try { await anexarLotes(regs); } catch (e) { return toast('Erro: ' + e.message, true); }
   $('#kLote').value = $('#kVal').value = '';
-  $('#cEquip').value = $('#kEq').value; $('#cBusca').value = cod; S.cfgDestaque = new Set(novos);
-  renderLote(); renderCfgTab();
-  const faltam = novos.filter(c => !(c.dp > 0) || !isFinite(c.media)).length;
-  const extra = repet ? ` (${repet} já estava(m) com esse lote)` : '';
+  renderLote(); renderReserva(`${regs[0].equipamento}|${lote}`);
+  toast(`Lote ${lote} cadastrado e guardado na reserva (${regs.length} linha(s))${repet ? ` · ${repet} já tinha(m) esse lote` : ''}. Para usar, clique em Ativar.`, false, 6000);
+  Quali.falar(sorteia(FRASES_LOTE_RESERVA), [], {tempo: 6000, auto: true});
+};
+/* ---- lote em reserva → ativar / descartar ---- */
+function gruposReserva() {
+  const m = new Map();
+  for (const r of lotesReserva()) { const k = r.equipamento + '|' + r.lote; if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
+  return m;
+}
+function renderReserva(sel) {
+  const g = gruposReserva();
+  opcoes('#cLoteSel', [...g].map(([k, rs]) => { const cods = new Set(rs.map(r => r.codigo));
+    return [k, `${rs[0].lote} · ${rs[0].equipamento} · ${cods.size === 1 ? [...cods][0] : cods.size + ' analitos'} · ${rs.length} ${rs.length === 1 ? 'nível' : 'linhas'} · validade ${brData(rs[0].validade)}`]; }),
+    sel || $('#cLoteSel').value, g.size ? 'Selecione o lote cadastrado...' : 'Nenhum lote na reserva');
+  $('#cAtivar').disabled = $('#cDescartar').disabled = !$('#cLoteSel').value;
+  const rs = g.get($('#cLoteSel').value);
+  $('#cLoteInfo').innerHTML = rs ? `Cadastrado em ${brData(rs[0].registrado_em.slice(0, 10))}${rs[0].usuario ? ' por ' + esc(rs[0].usuario) : ''}${rs.some(r => !isFinite(num(r.media))) ? ' · média e DP a preencher depois de ativar' : ''}` : '';
+}
+$('#cLoteSel').onchange = () => renderReserva();
+$('#cAtivar').onclick = async () => {
+  if (!S.pronto) return toast('Base não conectada', true);
+  const rs = gruposReserva().get($('#cLoteSel').value); if (!rs) return;
+  const pares = rs.map(r => [r, S.config.find(c => c.equipamento === r.equipamento && c.codigo === r.codigo && c.nivel === r.nivel)]).filter(([, c]) => c);
+  if (!pares.length) return toast('Os analitos deste lote não estão mais no cadastro', true);
+  const antigos = [...new Set(pares.map(([, c]) => c.lote).filter(Boolean))];
+  if (!confirm(`Ativar o lote ${rs[0].lote} em ${pares.length} linha(s) de ${rs[0].equipamento}?` + (antigos.length ? `\n\nO lote atual (${antigos.join(', ')}) sai da tabela. Os resultados já lançados continuam com o lote da época.` : ''))) return;
+  for (const [r, c] of pares) {
+    const m = num(r.media), d = num(r.dp);
+    c.lote = r.lote; c.validade = r.validade; c.inicio = hoje();
+    if (isFinite(m) && d > 0) { c.media = m; c.dp = d; } else { c.media = NaN; c.dp = NaN; }
+  }
+  const evs = pares.map(([r]) => ({...r, evento: 'A', registrado_em: isoAgora(), usuario: S.set.operador || S.usuario || ''}));
+  S.cfgDestaque = new Set(pares.map(([, c]) => c));
+  $('#cEquip').value = rs[0].equipamento; $('#cBusca').value = '';
+  const faltam = pares.filter(([, c]) => !(c.dp > 0) || !isFinite(c.media)).length;
   if (faltam) {
+    S.loteAtivPend = (S.loteAtivPend || []).concat(evs);
     $('#cSalvar').textContent = 'Salvar cadastro *';
-    toast(`Lote ${lote} aplicado a ${novos.length} linha(s)${extra}. Preencha média e DP (em destaque) e clique em Salvar cadastro.`, false, 7000);
+    renderCfgTab(); renderLote();
+    toast(`Lote ${rs[0].lote} aplicado a ${pares.length} linha(s). Preencha média e DP (em destaque) e clique em Salvar cadastro para concluir a ativação.`, false, 8000);
   } else {
-    try { await salvarConfig(); $('#cSalvar').textContent = 'Salvar cadastro'; preencherSelects(); toast(`Lote ${lote} cadastrado${extra}`); } catch (e) { toast('Erro: ' + e.message, true); }
+    try { await salvarConfig(); await anexarLotes(evs); } catch (e) { return toast('Erro: ' + e.message, true); }
+    $('#cSalvar').textContent = 'Salvar cadastro'; preencherSelects(); renderCfgTab(); renderLote(); renderReserva();
+    toast(`Lote ${rs[0].lote} ativado`);
   }
   Quali.falar(sorteia(FRASES_LOTE_NOVO) + (faltam ? '<br><span class="peq">Só falta preencher a média e o DP do lote novo na tabela.</span>' : ''), [], {tempo: 6000, auto: true});
+};
+$('#cDescartar').onclick = async () => {
+  const rs = gruposReserva().get($('#cLoteSel').value); if (!rs) return;
+  if (!confirm(`Descartar o lote ${rs[0].lote} (${rs[0].equipamento}) da reserva? Ele não será usado.`)) return;
+  try { await anexarLotes(rs.map(r => ({...r, evento: 'X', registrado_em: isoAgora(), usuario: S.set.operador || S.usuario || ''}))); } catch (e) { return toast('Erro: ' + e.message, true); }
+  renderReserva(); renderLote(); toast(`Lote ${rs[0].lote} descartado da reserva`);
 };
 function renderHistorico() {
   const h = (S.histRegras || []).filter(x => (x.up || UP_PADRAO) === UP()).sort((a, b) => (b.registrado_em).localeCompare(a.registrado_em));
@@ -2120,16 +2189,38 @@ function resumoRegrasCompleto(o) {
 $('#cEquip').onchange = $('#cBusca').oninput = () => renderCfgTab();
 const CFG_EDIT = [['setor', 'Setor'], ['equipamento', 'Equipamento'], ['codigo', 'Código'], ['analito', 'Analito'], ['unidade', 'Unidade'], ['nivel', 'Nível'], ['lote', 'Lote'], ['inicio', 'Início'], ['validade', 'Validade'], ['media', 'Média alvo'], ['dp', 'DP alvo'], ['cvmax', 'CV% máx'], ['alvo_fab', 'Alvo bula'], ['lim_fab', 'Limite bula ±']];
 const NUMCOLS = ['media', 'dp', 'cvmax', 'alvo_fab', 'lim_fab'];
+const CFG_LINHA = [['codigo', 'Código'], ['analito', 'Analito'], ['unidade', 'Unidade'], ['nivel', 'Nível'], ['media', 'Média alvo'], ['dp', 'DP alvo'], ['cvmax', 'CV% máx'], ['alvo_fab', 'Alvo bula'], ['lim_fab', 'Limite bula ±']];
 function renderCfgTab() {
   const eq = $('#cEquip').value, q = $('#cBusca').value.trim().toLowerCase();
   const linhas = S.config.map((c, i) => [c, i]).filter(([c]) => (!eq || c.equipamento === eq) && (!q || (c.codigo + ' ' + c.analito).toLowerCase().includes(q)));
   const sm = !!S.cfgSel; S.cfgVis = linhas.map(([c]) => c);
-  $('#cTab').innerHTML = `<thead><tr>${CFG_EDIT.map(([, l]) => `<th>${l}</th>`).join('')}<th>CV alvo</th><th>Ativo</th><th style="text-align:center"><button class="peq" id="cSelModo" style="white-space:nowrap;padding:4px 9px;font-size:12px;${sm ? 'border-color:var(--accent);color:var(--accent);font-weight:600' : ''}">${sm ? 'Cancelar' : 'Selecionar…'}</button></th></tr></thead><tbody>
-    ${linhas.map(([c, i]) => `<tr data-i="${i}" style="${(sm && S.cfgSel.has(c)) || (S.cfgDestaque && S.cfgDestaque.has(c)) ? 'background:var(--accent-2)' : ''}">${CFG_EDIT.map(([k]) => k === 'lote' ? `<td title="Para trocar o lote, use Cadastrar lote de controle"><b>${esc(c.lote) || '<span class=muted>—</span>'}</b></td>`
-      : k === 'inicio' ? `<td class="peq" style="white-space:nowrap">${(i0 => i0 ? (i0.est ? `<i title="Estimada pelo primeiro resultado com este lote">${brData(i0.d)}</i>` : brData(i0.d)) : '<span class=muted>—</span>')(inicioLote(c))}</td>`
-      : `<td><input data-k="${k}" ${k === 'validade' ? 'type="date"' : ''} class="${NUMCOLS.includes(k) ? 'w-s' : ''}" value="${esc(NUMCOLS.includes(k) ? (isFinite(c[k]) ? String(c[k]).replace('.', ',') : '') : c[k])}"></td>`).join('')}
+  // grupos: setor + equipamento + lote + validade, na ordem em que aparecem
+  const grupos = new Map();
+  for (const li of linhas) { const c = li[0], k = [c.setor, c.equipamento, c.lote, c.validade].join('\u0001');
+    if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(li); }
+  S.cfgGrupos = [...grupos.values()].map(g => g.map(([c]) => c));
+  const NC = CFG_LINHA.length + 3;
+  const bol = '<span class="cg-bol">•</span>';
+  const caixa = (c, extra = '') => `<input type="checkbox" ${extra} ${sm ? '' : 'disabled title="Clique em Seleção para marcar"'} style="width:auto;transform:scale(1.2);${sm ? 'cursor:pointer' : 'opacity:.35;cursor:not-allowed'}">`;
+  let gi = 0, h = '';
+  for (const g of grupos.values()) {
+    const c0 = g[0][0], ini = g.map(([c]) => inicioLote(c)).filter(Boolean).sort((a, b) => a.d.localeCompare(b.d))[0];
+    const todos = sm && g.every(([c]) => S.cfgSel.has(c));
+    h += `<tr class="cg-topo" data-g="${gi}"><td style="text-align:center">${caixa(null, `data-gsel="${gi}" ${todos ? 'checked' : ''}`)}</td><td colspan="${NC - 1}"><div class="cg-linha">
+      <label>Setor <input data-gk="setor" value="${esc(c0.setor)}" placeholder="setor" style="width:${Math.max(8, (c0.setor || '').length + 2)}ch"></label>${bol}
+      <label>Equipamento <input data-gk="equipamento" value="${esc(c0.equipamento)}" placeholder="equipamento" style="width:${Math.max(10, (c0.equipamento || '').length + 2)}ch"></label>${bol}
+      <span title="Para trocar o lote, use Cadastrar lote de controle">Lote <b>${esc(c0.lote) || '<span class=muted>sem lote</span>'}</b></span>${bol}
+      <span>Início <b>${ini ? (ini.est ? `<i title="Estimada pelo primeiro resultado com este lote">${brData(ini.d)}</i>` : brData(ini.d)) : '—'}</b></span>${bol}
+      <label>Validade <input type="date" data-gk="validade" value="${esc(c0.validade)}"></label>
+      <span class="muted peq" style="margin-left:auto">${g.length} ${g.length === 1 ? 'linha' : 'linhas'}</span></div></td></tr>`;
+    h += g.map(([c, i]) => `<tr data-i="${i}" style="${(sm && S.cfgSel.has(c)) || (S.cfgDestaque && S.cfgDestaque.has(c)) ? 'background:var(--accent-2)' : ''}">
+      <td style="text-align:center">${caixa(c, `data-sel ${sm && S.cfgSel.has(c) ? 'checked' : ''}`)}</td>
+      ${CFG_LINHA.map(([k]) => `<td><input data-k="${k}" class="${NUMCOLS.includes(k) ? 'w-s' : ''}" value="${esc(NUMCOLS.includes(k) ? (isFinite(c[k]) ? String(c[k]).replace('.', ',') : '') : c[k])}"></td>`).join('')}
       <td class="n peq">${isFinite(c.dp / c.media) ? fmt(c.dp / c.media * 100, 2) + '%' : ''}</td>
-      <td><input type="checkbox" data-k="ativo" ${c.ativo ? 'checked' : ''} style="width:auto"></td><td style="text-align:center"><input type="checkbox" data-sel ${sm ? '' : 'disabled title="Clique em Selecionar… para marcar"'} ${sm && S.cfgSel.has(c) ? 'checked' : ''} style="width:auto;transform:scale(1.2);${sm ? 'cursor:pointer' : 'opacity:.35;cursor:not-allowed'}"></td></tr>`).join('')}</tbody>`;
+      <td style="text-align:center"><input type="checkbox" data-k="ativo" ${c.ativo ? 'checked' : ''} style="width:auto"></td></tr>`).join('');
+    gi++;
+  }
+  $('#cTab').innerHTML = `<thead><tr><th style="text-align:center;width:1%"><button class="peq" id="cSelModo" style="white-space:nowrap;padding:4px 10px;font-size:12px;${sm ? 'border-color:var(--accent);color:var(--accent);font-weight:600' : ''}">${sm ? 'Cancelar' : 'Seleção'}</button></th>${CFG_LINHA.map(([, l]) => `<th>${l}</th>`).join('')}<th>CV alvo</th><th style="text-align:center">Ativo</th></tr></thead><tbody>${h || `<tr><td colspan="${NC}" class="muted">Nenhum analito cadastrado.</td></tr>`}</tbody>`;
   atualizarSelBar();
 }
 function atualizarSelBar() {
@@ -2151,8 +2242,13 @@ $('#cSelApagar').onclick = () => {
   toast(`${sel.length} linha(s) apagada(s) — clique em Salvar cadastro para confirmar`, false, 5000);
 };
 $('#cTab').addEventListener('change', e => {
+  if (e.target.matches('[data-gsel]')) { const g = S.cfgGrupos[+e.target.dataset.gsel];
+    g.forEach(c => e.target.checked ? S.cfgSel.add(c) : S.cfgSel.delete(c)); renderCfgTab(); return; }
+  if (e.target.matches('[data-gk]')) { const g = S.cfgGrupos[+e.target.closest('tr').dataset.g], k = e.target.dataset.gk, v = e.target.value.trim();
+    g.forEach(c => c[k] = v); $('#cSalvar').textContent = 'Salvar cadastro *';
+    if (k === 'equipamento') preencherSelects(); renderCfgTab(); return; }
   if (e.target.matches('[data-sel]')) { const c = S.config[+e.target.closest('tr').dataset.i];
-    e.target.checked ? S.cfgSel.add(c) : S.cfgSel.delete(c); e.target.closest('tr').style.background = e.target.checked ? 'var(--accent-2)' : ''; atualizarSelBar(); return; }
+    e.target.checked ? S.cfgSel.add(c) : S.cfgSel.delete(c); renderCfgTab(); return; }
   const tr = e.target.closest('tr[data-i]'); if (!tr) return;
   const c = S.config[+tr.dataset.i], k = e.target.dataset.k;
   if (k === 'ativo') c.ativo = e.target.checked; else if (NUMCOLS.includes(k)) c[k] = num(e.target.value); else c[k] = e.target.value.trim();
@@ -2307,22 +2403,12 @@ function abrirRegrasAnalito(c) {
   $('#dlg').showModal();
 }
 $('#cNovo').onclick = () => { addCfg({setor: '', equipamento: $('#cEquip').value || '', codigo: '', analito: '', unidade: '', nivel: '', lote: '', validade: '', media: NaN, dp: NaN, cvmax: NaN, alvo_fab: NaN, lim_fab: NaN, ativo: true}); $('#cBusca').value = ''; renderCfgTab(); const ws = $('#cTab').parentNode; ws.scrollTop = ws.scrollHeight; };
-$('#cPadrao').onclick = () => {
-  const eq = prompt('Nome do equipamento para a lista de testes:', 'Bioquímica'); if (!eq) return;
-  let add = 0;
-  for (const [cod, nome, niv, media, dp, cv, un] of SEED.cfg) {
-    if (S.config.some(c => c.equipamento === eq && c.codigo === cod && c.nivel === niv)) continue;
-    addCfg({setor: 'Bioquímica', equipamento: eq, codigo: cod, analito: nome, unidade: un, nivel: niv, lote: '', validade: '', media, dp, cvmax: cv, alvo_fab: NaN, lim_fab: NaN, ativo: true}); add++;
-  }
-  toast(`${add} linhas adicionadas — confira lote e validade e clique em Salvar`);
-  preencherSelects(); $('#cEquip').value = eq; renderCfgTab(); $('#cSalvar').textContent = 'Salvar cadastro *';
-};
 $('#cSalvar').onclick = async () => {
   if (!S.pronto) return toast('Base não conectada', true);
   const inval = S.config.filter(c => !c.equipamento || !c.codigo || !c.nivel || !(c.dp > 0) || !isFinite(c.media));
   if (inval.length) return toast(`${inval.length} linha(s) sem equipamento, código, nível, média ou DP válido`, true);
   const ch = S.config.map(c => chaveCfg(c.equipamento, c.codigo, c.nivel)); if (ch.length !== new Set(ch).size) return toast('Há linhas repetidas (mesmo equipamento, código e nível)', true);
-  try { await salvarConfig(); toast('Cadastro salvo'); $('#cSalvar').textContent = 'Salvar cadastro'; S.cfgDestaque = null; preencherSelects(); renderCfgTab(); renderLote(); } catch (e) { toast('Erro: ' + e.message, true); }
+  try { await salvarConfig(); if (S.loteAtivPend && S.loteAtivPend.length) { await anexarLotes(S.loteAtivPend); S.loteAtivPend = null; renderReserva(); } toast('Cadastro salvo'); $('#cSalvar').textContent = 'Salvar cadastro'; S.cfgDestaque = null; preencherSelects(); renderCfgTab(); renderLote(); } catch (e) { toast('Erro: ' + e.message, true); }
 };
 
 /* =====================================================================
@@ -2767,7 +2853,7 @@ async function resetarDados(escopo, usuario) {
       if (escopo !== '*' && escopo !== UP_PADRAO) continue;
       novo = '';
     } else {
-      const cols = n.startsWith(RES_PREFIX) ? RES_COLS : n === CFG_FILE ? CFG_COLS : n === HIST_FILE ? HIST_COLS : n === SUG_FILE ? SUG_COLS : null;
+      const cols = n.startsWith(RES_PREFIX) ? RES_COLS : n === CFG_FILE ? CFG_COLS : n === HIST_FILE ? HIST_COLS : n === SUG_FILE ? SUG_COLS : n === LOTES_FILE ? LOTE_COLS : null;
       if (!cols) continue;
       const linhas = lerTSV(txt, cols), fica = linhas.filter(o => !pertence(o));
       if (fica.length === linhas.length) continue;
