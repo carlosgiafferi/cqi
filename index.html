@@ -200,6 +200,7 @@ ol.passos li{margin-bottom:6px}
   <button data-aba="pend">Pendências <span id="badgePend" class="badge" style="display:none"></span></button>
   <button data-aba="rel">Relatório</button>
   <button data-aba="regras">Regras de Westgard</button>
+  <button data-aba="assist">Assistente</button>
   <button data-aba="config">Configuração</button>
   <button data-aba="base">Armazenamento</button>
 </nav>
@@ -369,8 +370,23 @@ ol.passos li{margin-bottom:6px}
     <div class="aviso info peq">Cada resultado guarda a média, o DP e o lote vigentes no momento do lançamento. Ao trocar de lote, altere lote, média e DP aqui: o histórico anterior continua correto.</div>
     <div class="tab-wrap"><table class="cfg" id="cTab"></table></div>
   </div>
+</section>
+
+<!-- ============ ASSISTENTE ============ -->
+<section id="sec-assist">
   <div class="card">
-    <h2>Assistente · condutas sugeridas <span class="upNome"></span></h2>
+    <h2>Assistente</h2>
+    <p class="muted peq" style="margin-top:-6px">Escolha quem vai te acompanhar. A escolha e as opções abaixo ficam guardadas neste computador.</p>
+    <div class="linha" id="asCards" style="gap:16px"></div>
+    <div style="margin-top:16px;display:flex;flex-direction:column;gap:12px">
+      <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="asMudo" style="margin-top:3px">
+        <span><b>Só falar quando eu clicar no assistente</b><br><span class="muted peq">Sem balões automáticos: ele continua piscando e acenando, mas só abre o balão quando você clicar nele. Clicar num ponto do gráfico abre direto a janela do ponto.</span></span></label>
+      <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="asOculto" style="margin-top:3px">
+        <span><b>Ocultar o assistente</b><br><span class="muted peq">Ele some da tela, não fala nem comemora. A análise pelo botão 💡 do lançamento e a leitura no gráfico continuam disponíveis.</span></span></label>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Condutas sugeridas <span class="upNome"></span></h2>
     <p class="muted peq" style="margin-top:-6px">Texto que o assistente (Carlito ou Sid) sugere em cada situação. Uma conduta por linha. Cada alteração fica registrada em <code>cqi_sugestoes.txt</code>, por unidade.</p>
     <div class="linha"><label class="f">Situação<select id="sgSit" style="min-width:320px"></select></label><span class="peq muted" id="sgSt"></span></div>
     <textarea id="sgTxt" rows="6" style="width:100%;margin-top:8px"></textarea>
@@ -378,7 +394,6 @@ ol.passos li{margin-bottom:6px}
   </div>
 </section>
 
-<!-- assistente (dentro da Configuração) -->
 <!-- ============ BASE ============ -->
 <section id="sec-base">
   <div class="card">
@@ -940,7 +955,7 @@ function irPara(aba) {
 }
 function renderTudo() { preencherSelects(); renderAba(); }
 function renderAba() {
-  ({home: renderHome, regras: renderRegras, rel: renderRelat, painel: renderPainel, lancar: () => { if (modoLanc() === 'manual') renderLancar(); }, lj: renderLJ, pend: renderPend, config: renderConfig, base: renderBase})[abaAtual]();
+  ({home: renderHome, assist: renderAssist, regras: renderRegras, rel: renderRelat, painel: renderPainel, lancar: () => { if (modoLanc() === 'manual') renderLancar(); }, lj: renderLJ, pend: renderPend, config: renderConfig, base: renderBase})[abaAtual]();
   if (!S.pronto && abaAtual !== 'base') mostrarAvisoSemBase();
 }
 function mostrarAvisoSemBase() {
@@ -1147,7 +1162,7 @@ function mostrarAssistente(p, extras, onUsar) {
       <div class="peq muted">${brData(p.data)} ${esc(p.hora)} · valor ${fmt(p.valor, casas(p.dp))} · z ${fmt(p.z, 2)} · ${esc((p.regras || []).join(' ') || 'sem regras violadas')}</div></div>
     ${dg.achados.length ? `<h3>O que o assistente observou</h3><ul class="peq">${dg.achados.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}
     ${dg.sugestoes.length ? `<h3>Condutas sugeridas</h3><div class="peq">${dg.sugestoes.map((s, k) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:5px 0;cursor:pointer"><input type="checkbox" data-s="${k}" style="margin-top:3px"><span>${esc(s.t)} <span class="muted">(${esc(SITUACOES[s.k])})</span></span></label>`).join('')}</div>` : ''}
-    <p class="muted peq" style="margin-top:10px">Sugestões geradas por regras a partir do histórico; a decisão final é do responsável técnico. Os textos podem ser ajustados em Configuração → Assistente.</p>`;
+    <p class="muted peq" style="margin-top:10px">Sugestões geradas por regras a partir do histórico; a decisão final é do responsável técnico. Os textos podem ser ajustados na aba Assistente → Condutas sugeridas.</p>`;
   $('#dRod').innerHTML = `<button id="dCancelar">Fechar</button>${onUsar && dg.sugestoes.length ? '<button class="prim" id="aUsar">Usar marcadas na ação corretiva</button>' : ''}`;
   $('#dCancelar').onclick = () => $('#dlg').close();
   const b = $('#aUsar');
@@ -1190,6 +1205,7 @@ $('#sgPadrao').onclick = async () => {
 const Quali = {
   ultimo: '',
   falar(html, botoes = [], opt = {}) {
+    if (S.set.mascoteOculto) return;
     if (opt.auto && S.set.mascoteMudo) return;
     const b = $('#balao');
     b.innerHTML = `<div class="bal-cab"><b>${esc(mascoteAtual().nome)}</b> <span>· assistente do CQI</span><button class="bal-x" title="Fechar">✕</button></div>
@@ -1230,12 +1246,31 @@ function mascoteSVG(k, extra = '') {
       <path class="c-gota" d="M${m.gota[0]} ${m.gota[1]} q-20 32 0 42 q20 -10 0 -42z" fill="#7cc6f2" stroke="#3b8fc4" stroke-width="3.5"/></g>
   </g></svg>`;
 }
+function aplicarOculto() { $('#mascote').style.display = S.set.mascoteOculto ? 'none' : ''; if (S.set.mascoteOculto) Quali.calar(); }
+function renderAssist() {
+  $('#asCards').innerHTML = Object.entries(MASCOTES).map(([k, m]) => {
+    const sel = (S.set.mascote || 'carlito') === k;
+    return `<button data-as="${k}" aria-pressed="${sel}" style="padding:14px 18px;display:flex;flex-direction:column;align-items:center;gap:6px;border-radius:14px;min-width:190px;${sel ? 'border:2px solid var(--accent);background:var(--accent-2)' : ''}">
+      <span style="width:130px;height:146px;display:block">${mascoteSVG(k, 'width="130" height="146"')}</span><b style="font-size:15px">${esc(m.nome)}</b>
+      <span class="peq ${sel ? '' : 'muted'}" style="${sel ? 'color:var(--accent);font-weight:600' : ''}">${sel ? '✓ Assistente atual' : 'Escolher'}</span></button>`;
+  }).join('');
+  $('#asMudo').checked = !!S.set.mascoteMudo; $('#asOculto').checked = !!S.set.mascoteOculto;
+  $('#asMudo').disabled = !!S.set.mascoteOculto;
+  renderSugCfg();
+}
+$('#asCards').addEventListener('click', e => {
+  const b = e.target.closest('[data-as]'); if (!b) return;
+  S.set.mascote = b.dataset.as; salvarSettings(); renderMascote(); renderAssist();
+  if (!S.set.mascoteOculto) Quali.falar(`Oi! Agora sou eu, o <b>${esc(mascoteAtual().nome)}</b>, que te acompanho.`, [], {tempo: 5000});
+});
+$('#asMudo').onchange = e => { S.set.mascoteMudo = e.target.checked; salvarSettings(); toast(e.target.checked ? 'O assistente só fala quando você clicar nele' : 'Balões automáticos ligados'); };
+$('#asOculto').onchange = e => { S.set.mascoteOculto = e.target.checked; salvarSettings(); aplicarOculto(); renderAssist(); toast(e.target.checked ? 'Assistente oculto' : 'Assistente de volta'); if (!e.target.checked) Quali.falar('Voltei! 👋', [], {tempo: 3000}); };
 function renderMascote() {
   const m = mascoteAtual();
   $('#mascoteBtn').innerHTML = mascoteSVG(S.set.mascote);
   $('#mascoteBtn').title = m.nome + ' – assistente do CQI'; $('#mascoteBtn').setAttribute('aria-label', m.nome + ', assistente do CQI');
 }
-renderMascote();
+renderMascote(); aplicarOculto();
 $('#mascoteBtn').onclick = () => { if (Quali.aberto()) return Quali.calar(); quaHelp(); };
 
 /* o que o Carlinho diz quando clicam nele, conforme a aba */
@@ -1251,7 +1286,8 @@ function quaHelp() {
     pend: 'Aqui estão as rejeições sem ação corretiva. Clique numa linha e use <b>Ver análise do assistente</b>.',
     rel: 'Escolha mês ou lote e gere em Word ou PDF. Eu incluo a interpretação de cada corrida rejeitada.',
     regras: 'Escolha <b>Regras Gerais</b> ou <b>Regras por Analito</b>, ajuste e clique em Cadastrar. Os modelos por Sigma preenchem tudo de uma vez.',
-    config: 'Em <b>Assistente</b>, no fim desta página, dá para ajustar o texto das condutas que eu sugiro, com a linguagem dos POPs de vocês.',
+    assist: 'Aqui você me troca pelo meu parceiro, me deixa mais quieto ou até me esconde. Embaixo ficam as condutas que eu sugiro: dá para escrever com a linguagem dos POPs de vocês.',
+    config: 'Aqui ficam os analitos, níveis, lotes e os valores-alvo de cada controle.',
     base: 'Aqui você escolhe onde ficam os registros. Cuidado com a zona de perigo lá embaixo!',
     painel: 'O painel mostra o mês inteiro. Linhas com rejeição ou CV acima do máximo merecem uma olhada no gráfico.'
   };
@@ -1299,6 +1335,7 @@ const ICONES = {
   config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   rel: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15.5h6M9 19h3"/>',
   regras: '<path d="M4 6h16M4 12h10M4 18h7"/><path d="M16 15l2 2 4-4"/>',
+  assist: '<circle cx="12" cy="8" r="4"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/><path d="M17 4l2-2M19.5 7h2.5"/>',
   base: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.6 1.5A3.8 3.8 0 0 1 17.5 18z"/>'
 };
 const ic = k => `<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONES[k]}</svg></span>`;
@@ -1325,7 +1362,8 @@ function renderHome() {
     ['pend', 'Pendências', 'Corridas rejeitadas que ainda não têm ação corretiva registrada.', pend ? `${pend} pendente(s)` : 'Nenhuma pendência'],
     ['rel', 'Relatório', 'Relatório mensal ou por lote, com gráficos, ações corretivas e campos de assinatura.', 'Word ou PDF'],
     ['regras', 'Regras de Westgard', 'Regras gerais e por analito, com vigência e histórico de alterações.', 'Gestão da qualidade'],
-    ['config', 'Configuração', 'Analitos, lotes, média e DP alvo e textos do assistente.', 'Gestão da qualidade'],
+    ['assist', 'Assistente', 'Escolha entre Carlito e Sid, ajuste quando ele fala e edite as condutas sugeridas.', mascoteAtual().nome],
+    ['config', 'Configuração', 'Analitos, níveis, lotes e média e DP alvo.', 'Gestão da qualidade'],
     ['base', 'Armazenamento', 'Onde ficam os registros, conexão com o OneDrive e reset de dados.', S.backend ? S.backend.nome : '']
   ];
   $('#hGrid').innerHTML = cards.map(([k, t, d, x, princ]) => `<button class="home-card${princ ? ' princ' : ''}" data-ir="${k}">${ic(k)}
@@ -1720,7 +1758,7 @@ $('#gCharts').addEventListener('click', e => {
   const t = e.target.closest('[data-id]'); if (!t) return;
   const p = S.porId.get(t.dataset.id);
   // ponto fora da regra clicado no gráfico: o Carlinho vem para a frente e comenta
-  const fala = p && t.tagName.toLowerCase() === 'circle' && !p.excluido && !S.set.mascoteMudo;   // modo "só quando eu clicar": abre direto o ponto
+  const fala = p && t.tagName.toLowerCase() === 'circle' && !p.excluido && !S.set.mascoteMudo && !S.set.mascoteOculto;   // modo "só quando eu clicar": abre direto o ponto
   if (fala && p.status !== 'OK') carlinhoComenta(p);
   else if (fala && p.status === 'OK') {
     const d = casas(p.dp);
@@ -1757,6 +1795,7 @@ function confete(x0, y0, n = 160) {
 }
 const FRASES_OK = ['Na mosca! 🎯', 'Westgard aprovou! ✅', 'Tudo dentro, que beleza! 🎉', 'Controle comportado é controle feliz! 🎊', 'Corrida liberada, bom trabalho! 👏'];
 function comemorar(html, botoes = [], auto = false) {
+  if (S.set.mascoteOculto) return;
   const m = $('#mascote'); m.classList.remove('comemora', 'destaque'); void m.offsetWidth; m.classList.add('comemora');
   clearTimeout(comemorar._t); comemorar._t = setTimeout(() => m.classList.remove('comemora'), 2300);
   const r = $('#mascoteBtn').getBoundingClientRect(); confete(r.left + r.width / 2, r.top + 30);
@@ -1947,7 +1986,6 @@ $('#penTab').addEventListener('click', e => { const t = e.target.closest('[data-
    ===================================================================== */
 const NOMES_REGRAS = {'1-2s': '1-2s (um ponto além de ±2 DP)', '1-3s': '1-3s (um ponto além de ±3 DP)', '2-2s': '2-2s (dois pontos além de 2 DP, mesmo lado)', 'R-4s': 'R-4s (amplitude > 4 DP na corrida)', '4-1s': '4-1s (quatro pontos além de 1 DP, mesmo lado)', 'Nx': 'Nx (N pontos do mesmo lado da média)', '7T': '7T (tendência de 7 pontos)'};
 function renderConfig() {
-  renderSugCfg();
   renderCfgTab();
 }
 function renderHistorico() {
@@ -2699,7 +2737,8 @@ function escolherMascote(inicial) {
     $('#dlg').showModal();
   });
 }
-$('#btnPref').onclick = () => escolherMascote(false);
+$('#btnPref').onclick = () => irPara('assist');
+$('#btnPref').title = 'Configurar o assistente';
 (async function iniciar() {
   // janela de login da Microsoft (popup) volta para esta página: não inicializa o programa nela
   if (window.opener && window.opener !== window && /(code|error)=/.test(location.hash + location.search)) { document.body.innerHTML = '<p style="padding:20px">Concluindo login…</p>'; return; }
