@@ -1002,7 +1002,23 @@ $$('input[name=modoLanc]').forEach(r => r.addEventListener('change', () => { set
 setModoLanc(S.set.modoLanc === 'importar' ? 'importar' : 'manual');
 /* Armazenamento protegido por senha (só o resumo SHA-256 fica no código). Vale até fechar a aba do navegador. */
 const SENHA_BASE = '207701db2d0be3a7ad02e5194094bfcffc5f3373cfb41082b11ab1b6392d69b3';
-const baseLiberada = () => { try { return sessionStorage.getItem('cqi_base_ok') === '1'; } catch { return !!window._baseOk; } };
+/* Liberação vale até 1 minuto depois de sair da aba Armazenamento (ou de sair da janela com ela aberta). */
+const BASE_TEMPO = 60 * 1000;
+const ssGet = k => { try { return sessionStorage.getItem(k); } catch { return (window._ss || {})[k] ?? null; } };
+const ssSet = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch { (window._ss = window._ss || {})[k] = v; } };
+function baseLiberada() {
+  if (ssGet('cqi_base_ok') !== '1') return false;
+  const saiu = +ssGet('cqi_base_saiu') || 0;
+  if (saiu && Date.now() - saiu > BASE_TEMPO) { ssSet('cqi_base_ok', null); ssSet('cqi_base_saiu', null); return false; }
+  return true;
+}
+function marcarSaidaBase() { if (ssGet('cqi_base_ok') === '1' && !ssGet('cqi_base_saiu')) ssSet('cqi_base_saiu', String(Date.now())); }
+document.addEventListener('visibilitychange', () => {
+  if (abaAtual !== 'base') return;
+  if (document.hidden) marcarSaidaBase();
+  else if (!baseLiberada()) { irPara('home'); toast('Armazenamento bloqueado de novo por inatividade'); }
+  else ssSet('cqi_base_saiu', null);
+});
 async function sha256(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
 function pedirSenhaBase() {
   $('#dTit').textContent = '🔒 Armazenamento';
@@ -1012,7 +1028,7 @@ function pedirSenhaBase() {
   $('#dRod').innerHTML = '<button id="dCancelar">Cancelar</button><button class="prim" id="pwOk">Entrar</button>';
   const ok = async () => {
     if (await sha256($('#pwBase').value) === SENHA_BASE) {
-      try { sessionStorage.setItem('cqi_base_ok', '1'); } catch { window._baseOk = true; }
+      ssSet('cqi_base_ok', '1'); ssSet('cqi_base_saiu', null);
       $('#dlg').close(); irPara('base');
     } else { $('#pwMsg').textContent = 'Senha incorreta.'; $('#pwBase').select(); }
   };
@@ -1023,6 +1039,8 @@ function pedirSenhaBase() {
 function irPara(aba) {
   if (aba === 'importar') { setModoLanc('importar'); aba = 'lancar'; }   // atalho antigo: abre o Lançamento no modo importação
   if (aba === 'base' && !baseLiberada()) { pedirSenhaBase(); return; }
+  if (aba === 'base') ssSet('cqi_base_saiu', null);
+  else if (abaAtual === 'base') marcarSaidaBase();
   abaAtual = aba;
   $$('#abas button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === aba));
   $$('main > section').forEach(s => s.classList.toggle('ativo', s.id === 'sec-' + aba));
@@ -1396,13 +1414,14 @@ function quaHelp() {
 
 /* falas automáticas */
 function quaPosLancamento(novos) {
+  clearTimeout(quaPosLancamento._t);   // cada tecla cancela o aviso pendente da digitação anterior
   const rej = novos.filter(p => p.status === 'REJEITADO');
   const chave = rej.map(p => p.codigo + p.nivel + p.valor).join('|');
   if (!rej.length) { if (Quali.ultimo.startsWith('lanc:')) { Quali.ultimo = ''; Quali.calar(); } return; }
   if ('lanc:' + chave === Quali.ultimo) return;
   Quali.ultimo = 'lanc:' + chave;
   clearTimeout(quaPosLancamento._t);
-  quaPosLancamento._t = setTimeout(() => mostrarRejLanc(rej, novos, 0, true), 700);
+  quaPosLancamento._t = setTimeout(() => mostrarRejLanc(rej, novos, 0, true), 1200);
 }
 /* um rejeitado por vez, com setas para voltar e prosseguir */
 function mostrarRejLanc(rej, novos, i, auto = false) {
