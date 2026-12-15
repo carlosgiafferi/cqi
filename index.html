@@ -215,6 +215,7 @@ ol.passos li{margin-bottom:6px}
   <button data-aba="painel">Painel de Avaliação</button>
   <button data-aba="pend">Pendências <span id="badgePend" class="badge" style="display:none"></span></button>
   <span class="nav-div" aria-hidden="true"></span>
+  <button data-aba="equip">Equipamentos</button>
   <button data-aba="config">Cadastro de Controles</button>
   <button data-aba="regras">Regras de Westgard</button>
   <button data-aba="rel">Relatórios</button>
@@ -375,7 +376,45 @@ ol.passos li{margin-bottom:6px}
 </section>
 
 <!-- ============ CONFIG ============ -->
+<section id="sec-equip">
+  <div class="card">
+    <h2 id="eTitulo">Cadastrar equipamento <span class="upNome"></span></h2>
+    <p class="muted peq" style="margin-top:-6px">Comece por aqui: cada equipamento recebe depois os seus testes e lotes de controle, na aba Cadastro de Controles.</p>
+    <div class="linha" style="align-items:flex-end">
+      <label class="f">Nome do equipamento *<input type="text" id="eNome" placeholder="ex.: Erba XL-640" style="width:200px"></label>
+      <label class="f">Setor<input type="text" id="eSetor" list="dlSetor" placeholder="ex.: Bioquímica" style="width:150px"></label>
+      <label class="f">Fabricante<input type="text" id="eFab" style="width:140px"></label>
+      <label class="f">Modelo<input type="text" id="eMod" style="width:130px"></label>
+      <label class="f">Nº de série<input type="text" id="eSerie" style="width:130px"></label>
+      <label class="f" style="flex:1;min-width:160px">Observação<input type="text" id="eObs"></label>
+      <label class="f">Responsável *<input type="text" id="eResp" placeholder="seu nome" style="width:140px"></label>
+      <button class="prim" id="eSalvar">Cadastrar equipamento</button>
+      <button id="eCancelar" style="display:none">Cancelar edição</button>
+    </div>
+    <datalist id="dlSetor"></datalist>
+  </div>
+  <div class="card">
+    <h2>Equipamentos <span class="upNome"></span></h2>
+    <div class="tab-wrap"><table id="eTab"></table></div>
+  </div>
+</section>
+
 <section id="sec-config">
+  <div class="card" id="tCard">
+    <h2>Cadastrar teste <span class="upNome"></span></h2>
+    <p class="muted peq" style="margin-top:-6px">Escolha o equipamento e o teste. Os níveis de controle viram linhas na tabela abaixo; depois cadastre e ative o lote com a média e o DP de cada nível.</p>
+    <div class="linha" style="align-items:flex-end">
+      <label class="f">Equipamento<select id="tEq"></select></label>
+      <label class="f">Código *<input type="text" id="tCod" list="dlCat" placeholder="ex.: GLI" style="width:110px"></label>
+      <label class="f">Analito<input type="text" id="tNome" style="width:180px"></label>
+      <label class="f">Unidade<input type="text" id="tUn" style="width:90px"></label>
+      <label class="f" style="min-width:280px">Níveis de controle (separados por ;)<input type="text" id="tNiv" value="Nível 1 (Normal); Nível 2 (Patológico)"></label>
+      <label class="f">CV% máx<input type="text" id="tCv" inputmode="decimal" style="width:80px"></label>
+      <button class="prim" id="tSalvar">Cadastrar teste</button>
+    </div>
+    <datalist id="dlCat"></datalist>
+    <div class="peq muted" id="tInfo" style="margin-top:8px"></div>
+  </div>
   <div class="card">
     <h2>Cadastrar lote de controle <span class="upNome"></span></h2>
     <p class="muted peq" style="margin-top:-6px">O lote vale para todos os níveis do analito. Ao cadastrar, ele fica <b>de reserva</b>; quando for começar a usá-lo, escolha-o em <b>Lote em reserva</b> e clique em <b>Ativar</b>: aí ele substitui o lote anterior na tabela abaixo. Os resultados já lançados continuam com o lote, a média e o DP da época.</p>
@@ -407,7 +446,6 @@ ol.passos li{margin-bottom:6px}
     <div class="linha" style="margin-bottom:10px">
       <label class="f">Equipamento<select id="cEquip"></select></label>
       <label class="f">Buscar<input type="text" id="cBusca" placeholder="código ou nome"></label>
-      <button id="cNovo">+ Adicionar linha</button>
       <button class="prim" id="cSalvar">Salvar cadastro</button>
     </div>
     <div class="aviso info peq">Cada resultado guarda a média, o DP e o lote vigentes no momento do lançamento. Para trocar de lote, cadastre o lote novo acima (ele fica de reserva) e clique em <b>Ativar</b> quando começar a usá-lo: o lote anterior sai da tabela e o histórico continua correto. <b>Início</b> é a data em que o lote foi ativado (em itálico, quando estimada pelo primeiro resultado com esse lote).</div>
@@ -582,6 +620,7 @@ const nomeUP = c => { const u = UNIDADES.find(x => x[0] === c); return u ? `${u[
 const UP = () => S.set.unidade || '';
 function aplicarUP() {   // monta as visões da unidade selecionada; tudo o mais do programa trabalha só nelas
   S.config = (S.configTodos || []).filter(c => c.up === UP());
+  S.equip = (S.equipTodos || []).filter(e => e.up === UP());
   S.pontos = (S.pontosTodos || []).filter(p => p.up === UP() && !p.paralelo);
   S.pontosPar = (S.pontosTodos || []).filter(p => p.up === UP() && p.paralelo);
   prepararHistorico();
@@ -764,6 +803,7 @@ const SqlBackend = Object.assign(Object.create(OneDriveBackend), {
     if (n === HIST_FILE) return this.tsv(await this.rotina('ler_regras'), HIST_COLS);
     if (n === SUG_FILE) return this.tsv(await this.rotina('ler_sugestoes'), SUG_COLS);
     if (n === LOTES_FILE) return this.tsv(await this.rotina('ler_lotes'), LOTE_COLS);
+    if (n === EQUIP_FILE) return this.tsv(await this.rotina('ler_equipamentos'), EQ_COLS);
     const m = n.match(/^cqi_resultados_(\d{4}-\d{2})/);
     if (m) return this.tsv(await this.rotina('ler_resultados', {mes: m[1]}), RES_COLS);
     return null;   // cqi_regras.txt (versão antiga) e demais: não existem no SQL
@@ -789,6 +829,7 @@ const SqlBackend = Object.assign(Object.create(OneDriveBackend), {
   },
   async gravar(n, texto) {
     if (n === CFG_FILE) return this.rotina('salvar_controles', {json: JSON.stringify(lerTSV(texto, CFG_COLS))});
+    if (n === EQUIP_FILE) return this.rotina('salvar_equipamentos', {json: JSON.stringify(lerTSV(texto, EQ_COLS))});
     if (n.startsWith('cqi_backup_') || n === REGRAS_FILE) return;   // o Azure SQL já guarda backups automáticos
     throw new Error('Gravação não prevista na base SQL: ' + n);
   },
@@ -826,6 +867,8 @@ async function carregar() {
     S.histRegras = lerTSV(await S.backend.ler(HIST_FILE), HIST_COLS);
     S.sugestoes = lerTSV(await S.backend.ler(SUG_FILE), SUG_COLS);
     S.lotes = lerTSV(await S.backend.ler(LOTES_FILE), LOTE_COLS);
+    S.equipTodos = lerTSV(await S.backend.ler(EQUIP_FILE), EQ_COLS).map(e => ({...e, ativo: e.ativo !== '0' && e.ativo !== 'false', up: e.up || UP_PADRAO}));
+    S.equip = S.equipTodos.filter(e => e.up === UP());
     prepararHistorico();
     let nomes = await S.backend.listar(RES_PREFIX);
     const meses = +S.set.meses;
@@ -843,7 +886,7 @@ async function carregar() {
     S.pronto = true;
     atualizarConexao();
   } catch (e) {
-    S.pronto = false; S.config = []; S.configTodos = []; S.pontosTodos = []; S.registros = []; S.pontos = []; S.pontosPar = []; S.porId = new Map(); S.regras = {...REGRAS_PADRAO}; S.regrasBase = {...REGRAS_PADRAO}; S.histRegras = []; prepararHistorico();
+    S.pronto = false; S.config = []; S.configTodos = []; S.equip = []; S.equipTodos = []; S.pontosTodos = []; S.registros = []; S.pontos = []; S.pontosPar = []; S.porId = new Map(); S.regras = {...REGRAS_PADRAO}; S.regrasBase = {...REGRAS_PADRAO}; S.histRegras = []; prepararHistorico();
     if (e.message === 'PERMISSAO') setConexao('err', 'Pasta precisa ser reautorizada (aba Armazenamento)');
     else if (e.message === 'LOGIN') setConexao('err', 'Entre com a conta Microsoft (aba Armazenamento)');
     else setConexao('err', 'Erro: ' + e.message);
@@ -1067,7 +1110,7 @@ function irPara(aba) {
 }
 function renderTudo() { preencherSelects(); renderAba(); }
 function renderAba() {
-  ({home: renderHome, assist: renderAssist, regras: renderRegras, rel: renderRelat, painel: renderPainel, lancar: () => { if (modoLanc() === 'manual') renderLancar(); }, lj: renderLJ, pend: renderPend, config: renderConfig, base: renderBase})[abaAtual]();
+  ({home: renderHome, assist: renderAssist, regras: renderRegras, rel: renderRelat, painel: renderPainel, lancar: () => { if (modoLanc() === 'manual') renderLancar(); }, lj: renderLJ, pend: renderPend, config: renderConfig, equip: renderEquip, base: renderBase})[abaAtual]();
   if (!S.pronto && abaAtual !== 'base') mostrarAvisoSemBase();
 }
 function mostrarAvisoSemBase() {
@@ -1085,7 +1128,13 @@ function mostrarAvisoSemBase() {
 }
 $('#btnRecarregar').onclick = () => carregar();
 
-const equipamentos = () => uniq(S.config.map(c => c.equipamento).filter(Boolean));
+function equipamentos() {   // cadastrados e ativos, mais os que já aparecem em testes antigos
+  const inat = new Set((S.equip || []).filter(e => !e.ativo).map(e => e.nome));
+  return uniq((S.equip || []).filter(e => e.ativo).map(e => e.nome).concat(S.config.map(c => c.equipamento))).filter(n => n && !inat.has(n));
+}
+async function salvarEquip() {
+  await S.backend.gravar(EQUIP_FILE, EQ_COLS.join('\t') + '\n' + (S.equipTodos || []).map(e => linhaTSV({...e, ativo: e.ativo ? '1' : '0'}, EQ_COLS)).join('\n') + '\n');
+}
 function opcoes(sel, lista, valorAtual, todos) {
   const el = typeof sel === 'string' ? $(sel) : sel;
   el.innerHTML = (todos ? `<option value="">${todos}</option>` : '') + lista.map(v => Array.isArray(v) ? `<option value="${esc(v[0])}">${esc(v[1])}</option>` : `<option>${esc(v)}</option>`).join('');
@@ -1111,6 +1160,7 @@ function preencherSelects() {
    analitos da corrida, lote, alvo, tendência, dispersão) e sugere condutas.
    Os textos das sugestões são editáveis na aba Assistente (cqi_sugestoes.txt).
    ===================================================================== */
+const EQUIP_FILE = 'cqi_equipamentos.txt', EQ_COLS = ['up', 'nome', 'setor', 'fabricante', 'modelo', 'serie', 'ativo', 'observacao', 'cadastrado_em', 'usuario'];
 const LOTES_FILE = 'cqi_lotes.txt', LOTE_COLS = ['evento', 'id', 'registrado_em', 'up', 'equipamento', 'codigo', 'nivel', 'lote', 'validade', 'media', 'dp', 'usuario', 'n_corridas', 'conta'];
 const SUG_FILE = 'cqi_sugestoes.txt', SUG_COLS = ['situacao', 'texto', 'up', 'atualizado_em', 'usuario'];
 const SITUACOES = {
@@ -1423,6 +1473,7 @@ function quaHelp() {
     pend: 'Aqui estão as rejeições sem ação corretiva. Clique numa linha e use <b>Ver análise do assistente</b>.',
     rel: 'Escolha mês ou lote e gere em Word ou PDF. Eu incluo a interpretação de cada corrida rejeitada.',
     regras: 'Escolha <b>Regras Gerais</b> ou <b>Regras por Analito</b>, ajuste e clique em Cadastrar. Os modelos por Sigma preenchem tudo de uma vez.',
+    equip: 'Comece por aqui: cadastre cada equipamento da unidade. Depois, em Cadastro de Controles, entram os testes e os lotes de cada um.',
     assist: 'Aqui você me troca pelo meu parceiro, me deixa mais quieto ou até me esconde. Embaixo ficam as condutas que eu sugiro: dá para escrever com a linguagem dos POPs de vocês.',
     config: 'Chegou lote novo? Cadastre aqui em cima: ele substitui o anterior e eu aviso se for repetido. Embaixo ficam os analitos, níveis e valores-alvo.',
     base: 'Aqui você escolhe onde ficam os registros. Cuidado com a zona de perigo lá embaixo!',
@@ -1482,6 +1533,7 @@ const ICONES = {
   config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   rel: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15.5h6M9 19h3"/>',
   regras: '<path d="M4 6h16M4 12h10M4 18h7"/><path d="M16 15l2 2 4-4"/>',
+  equip: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4M7 9h4M7 12h7"/>',
   assist: '<circle cx="12" cy="8" r="4"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/><path d="M17 4l2-2M19.5 7h2.5"/>',
   base: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.6 1.5A3.8 3.8 0 0 1 17.5 18z"/>'
 };
@@ -1507,7 +1559,8 @@ function renderHome() {
     ['lj', 'Levey-Jennings', 'Gráficos por analito e nível, com as regras violadas e registro de ações.', `${ativos} analito(s) ativos`],
     ['painel', 'Painel de Avaliação', 'Situação de todos os analitos: CV, viés, rejeições e alertas.', `${eqs} equipamento(s)`],
     ['pend', 'Pendências', 'Corridas rejeitadas que ainda não têm ação corretiva registrada.', pend ? `${pend} pendente(s)` : 'Nenhuma pendência'],
-    ['config', 'Cadastro de Controles', 'Lotes, validades, analitos, níveis e média e DP alvo.', 'Gestão da qualidade'],
+    ['equip', 'Equipamentos', 'Cadastro dos equipamentos da unidade: setor, fabricante, modelo e nº de série.', `${(S.equip || []).filter(e => e.ativo).length} equipamento(s)`],
+    ['config', 'Cadastro de Controles', 'Testes de cada equipamento, lotes, validades e média e DP alvo.', 'Gestão da qualidade'],
     ['regras', 'Regras de Westgard', 'Regras gerais e por analito, com vigência e histórico de alterações.', 'Gestão da qualidade'],
     ['rel', 'Relatórios', 'Relatório mensal ou por lote, com gráficos, ações corretivas e campos de assinatura.', 'Word ou PDF'],
     ['assist', 'Assistente', 'Escolha entre Carlito e Sidnelson, ajuste quando ele fala e edite as condutas sugeridas.', mascoteAtual().nome],
@@ -1597,11 +1650,13 @@ function proximaCorrida(eq, data) {
 function renderLancar() {
   const eq = $('#lEquip').value, data = $('#lData').value;
   if (!$('#lCorrida').value) $('#lCorrida').value = proximaCorrida(eq, data);
-  const cfgs = S.config.filter(c => c.ativo && c.equipamento === eq);
+  const semAlvo = S.config.filter(c => c.ativo && c.equipamento === eq && !(c.dp > 0 && isFinite(c.media)));
+  const cfgs = S.config.filter(c => c.ativo && c.equipamento === eq && c.dp > 0 && isFinite(c.media));
   const niveis = uniq(cfgs.map(c => c.nivel));
   const cods = uniq(cfgs.map(c => c.codigo));
   const vencidos = cfgs.filter(c => c.validade && data && c.validade < data);
-  $('#lAvisos').innerHTML = vencidos.length ? `<div class="aviso">Lote vencido na data informada: ${vencidos.map(c => `${esc(c.codigo)} ${esc(c.nivel)} (${esc(c.lote)}, val. ${brData(c.validade)})`).join('; ')}</div>` : '';
+  $('#lAvisos').innerHTML = (semAlvo.length ? `<div class="aviso info">${uniq(semAlvo.map(c => c.codigo)).length} teste(s) deste equipamento ainda sem lote ativo com média e DP (${esc(uniq(semAlvo.map(c => c.codigo)).join(', '))}). Eles aparecem aqui depois de ativar o lote em <a href="#" onclick="irPara('config');return false">Cadastro de Controles</a>.</div>` : '')
+    + (vencidos.length ? `<div class="aviso">Lote vencido na data informada: ${vencidos.map(c => `${esc(c.codigo)} ${esc(c.nivel)} (${esc(c.lote)}, val. ${brData(c.validade)})`).join('; ')}</div>` : '');
   let h = `<thead><tr><th>Analito</th><th>Unid.</th>${niveis.map(n => `<th>${esc(n)}</th>`).join('')}<th>Regras</th><th>Ação corretiva / observação</th></tr></thead><tbody>`;
   for (const cod of cods) {
     const c0 = cfgs.find(c => c.codigo === cod);
@@ -2156,7 +2211,145 @@ $('#penTab').addEventListener('click', e => { const t = e.target.closest('[data-
    CONFIGURAÇÃO
    ===================================================================== */
 const NOMES_REGRAS = {'1-2s': '1-2s (um ponto além de ±2 DP)', '1-3s': '1-3s (um ponto além de ±3 DP)', '2-2s': '2-2s (dois pontos além de 2 DP, mesmo lado)', 'R-4s': 'R-4s (amplitude > 4 DP na corrida)', '4-1s': '4-1s (quatro pontos além de 1 DP, mesmo lado)', 'Nx': 'Nx (N pontos do mesmo lado da média)', '7T': '7T (tendência de 7 pontos)'};
+const SETORES_PADRAO = ['Bioquímica', 'Hematologia', 'Imunologia', 'Coagulação', 'Gasometria', 'Urinálise', 'Hormônios', 'Microbiologia', 'POCT'];
+const FRASES_EQ_REPETIDO = [
+  'Esse equipamento já tem RG aqui no laboratório. 🪪',
+  'Dois iguais? Só se for backup, e backup a gente cadastra com outro nome. 😉',
+  'Esse aí eu já conheço: está na lista aí embaixo. 👇',
+  'Equipamento repetido é igual controle duplicado: só confunde o Levey-Jennings. 📈'
+];
+const FRASES_EQ_NOVO = [
+  'Equipamento novo na casa! 🎉 Agora é cadastrar os testes dele em Cadastro de Controles.',
+  'Bem-vindo à família CQI! 🔬 Próximo passo: os testes e os lotes de controle.',
+  'Cadastrado! Que venham muitas corridas sem rejeição. 🍀'
+];
+let eEditando = null;
+function renderEquip() {
+  if (!$('#eResp').value && S.set.respEquip) $('#eResp').value = S.set.respEquip;
+  $('#dlSetor').innerHTML = uniq(SETORES_PADRAO.concat((S.equip || []).map(e => e.setor), S.config.map(c => c.setor)).filter(Boolean)).map(v => `<option value="${esc(v)}">`).join('');
+  const cad = new Set((S.equip || []).map(e => e.nome));
+  const soNosTestes = uniq(S.config.map(c => c.equipamento).filter(n => n && !cad.has(n)));
+  const lista = (S.equip || []).map(e => ({...e, _cad: true})).concat(soNosTestes.map(n => ({nome: n, setor: (S.config.find(c => c.equipamento === n) || {}).setor || '', ativo: true, _cad: false})));
+  const nTestes = n => uniq(S.config.filter(c => c.equipamento === n).map(c => c.codigo)).length;
+  $('#eTab').innerHTML = `<thead><tr><th>Equipamento</th><th>Setor</th><th>Fabricante</th><th>Modelo</th><th>Nº de série</th><th>Observação</th><th class="n">Testes</th><th style="text-align:center">Ativo</th><th></th></tr></thead><tbody>
+    ${lista.map(e => `<tr data-eq="${esc(e.nome)}" style="${e.ativo ? '' : 'opacity:.55'}"><td><b>${esc(e.nome)}</b>${e._cad ? '' : ' <span class="chip ALERTA">cadastro incompleto</span>'}</td><td>${esc(e.setor || '')}</td><td>${esc(e.fabricante || '')}</td><td>${esc(e.modelo || '')}</td><td>${esc(e.serie || '')}</td><td class="peq">${esc(e.observacao || '')}</td>
+      <td class="n">${nTestes(e.nome)}</td><td style="text-align:center">${e._cad ? `<input type="checkbox" data-eativo ${e.ativo ? 'checked' : ''} style="width:auto">` : ''}</td>
+      <td style="white-space:nowrap"><button class="peq" data-eedit>${e._cad ? 'Editar' : 'Completar cadastro'}</button> ${e._cad && !nTestes(e.nome) && !S.pontos.some(p => p.equipamento === e.nome) ? '<button class="peq perigo" data-edel>Excluir</button>' : ''}</td></tr>`).join('')
+    || '<tr><td colspan="9" class="muted">Nenhum equipamento cadastrado nesta unidade. Use o formulário acima.</td></tr>'}</tbody>`;
+}
+function limparFormEquip() {
+  eEditando = null; ['#eNome', '#eSetor', '#eFab', '#eMod', '#eSerie', '#eObs'].forEach(k => $(k).value = '');
+  $('#eNome').disabled = false; $('#eSalvar').textContent = 'Cadastrar equipamento'; $('#eCancelar').style.display = 'none';
+  $('#eTitulo').firstChild.textContent = 'Cadastrar equipamento ';
+}
+$('#eCancelar').onclick = limparFormEquip;
+$('#eTab').addEventListener('click', async e => {
+  const tr = e.target.closest('tr[data-eq]'); if (!tr) return;
+  const nome = tr.dataset.eq;
+  if (e.target.matches('[data-eedit]')) {
+    const eq = (S.equip || []).find(x => x.nome === nome) || {nome, setor: (S.config.find(c => c.equipamento === nome) || {}).setor || ''};
+    eEditando = eq.up ? eq : {...eq, _novo: true};
+    $('#eNome').value = eq.nome; $('#eSetor').value = eq.setor || ''; $('#eFab').value = eq.fabricante || ''; $('#eMod').value = eq.modelo || ''; $('#eSerie').value = eq.serie || ''; $('#eObs').value = eq.observacao || '';
+    const usado = S.config.some(c => c.equipamento === nome) || S.pontos.some(p => p.equipamento === nome);
+    $('#eNome').disabled = usado; $('#eNome').title = usado ? 'O nome não pode mudar porque já há testes ou resultados com ele' : '';
+    $('#eSalvar').textContent = eEditando._novo ? 'Completar cadastro' : 'Salvar alterações'; $('#eCancelar').style.display = '';
+    $('#eTitulo').firstChild.textContent = 'Editar equipamento ';
+    window.scrollTo({top: 0, behavior: 'smooth'}); $('#eSetor').focus();
+  }
+  if (e.target.matches('[data-edel]')) {
+    if (!confirm(`Excluir o equipamento ${nome}? Ele não tem testes nem resultados.`)) return;
+    S.equipTodos = S.equipTodos.filter(x => !(x.up === UP() && x.nome === nome)); aplicarUP();
+    try { await salvarEquip(); toast('Equipamento excluído'); } catch (err) { toast('Erro: ' + err.message, true); }
+    preencherSelects(); renderEquip();
+  }
+});
+$('#eTab').addEventListener('change', async e => {
+  if (!e.target.matches('[data-eativo]')) return;
+  const eq = (S.equip || []).find(x => x.nome === e.target.closest('tr').dataset.eq); if (!eq) return;
+  eq.ativo = e.target.checked;
+  try { await salvarEquip(); toast(eq.ativo ? `${eq.nome} ativo` : `${eq.nome} inativo: sai do lançamento e das listas`); } catch (err) { toast('Erro: ' + err.message, true); }
+  preencherSelects(); renderEquip();
+});
+$('#eSalvar').onclick = async () => {
+  if (!S.pronto) return toast('Base não conectada', true);
+  const nome = $('#eNome').value.trim().replace(/\s+/g, ' '), resp = $('#eResp').value.trim();
+  if (!nome) { $('#eNome').focus(); return toast('Informe o nome do equipamento', true); }
+  if (!resp) { $('#eResp').focus(); return toast('Informe o responsável', true); }
+  S.set.respEquip = resp; salvarSettings();
+  const dados = {setor: $('#eSetor').value.trim(), fabricante: $('#eFab').value.trim(), modelo: $('#eMod').value.trim(), serie: $('#eSerie').value.trim(), observacao: $('#eObs').value.trim()};
+  if (eEditando && !eEditando._novo) {
+    Object.assign(eEditando, dados, {usuario: resp});
+  } else {
+    const existe = (S.equip || []).some(x => x.nome.toLowerCase() === nome.toLowerCase());
+    if (existe) {
+      toast('Opa! Equipamento já cadastrado!', true, 4000);
+      Quali.falar(`<b>Opa! Equipamento já cadastrado!</b><br>${sorteia(FRASES_EQ_REPETIDO)}`, [], {tempo: 6000, auto: true, humor: 'preocupado'});
+      return;
+    }
+    S.equipTodos = (S.equipTodos || []).concat({up: UP(), nome, ...dados, ativo: true, cadastrado_em: isoAgora(), usuario: resp});
+    if (dados.setor) S.config.filter(c => c.equipamento === nome && !c.setor).forEach(c => c.setor = dados.setor);
+    aplicarUP();
+  }
+  try { await salvarEquip(); } catch (err) { return toast('Erro: ' + err.message, true); }
+  const novo = !eEditando || eEditando._novo;
+  toast(novo ? `${nome} cadastrado` : 'Alterações salvas');
+  if (novo) Quali.falar(sorteia(FRASES_EQ_NOVO), [{t: 'Cadastrar testes', fn: () => { irPara('config'); $('#tEq').value = nome; renderTeste(); }}], {tempo: 9000, auto: true});
+  limparFormEquip(); preencherSelects(); renderEquip();
+};
+
+/* ---- cadastro de testes (linhas do Cadastro de Controles) ---- */
+const FRASES_TESTE_REPETIDO = [
+  'Esse teste já mora nesse equipamento. 🏠',
+  'Já tenho esse aqui na tabela, com todos os níveis. 👀',
+  'Repetiu! Se for para trocar o lote, é lá no Cadastrar lote. 😉'
+];
+function catalogoTestes() {   // lista padrão (30 analitos) + o que já foi cadastrado em qualquer equipamento
+  const m = new Map();
+  for (const [cod, nome, , , , cv, un] of (SEED && SEED.cfg) || []) if (!m.has(cod)) m.set(cod, {nome, un, cv});
+  for (const c of S.configTodos || []) if (c.codigo && !m.has(c.codigo)) m.set(c.codigo, {nome: c.analito, un: c.unidade, cv: c.cvmax});
+  return m;
+}
+function renderTeste() {
+  const eqs = equipamentos();
+  opcoes('#tEq', eqs, $('#tEq').value);
+  const sem = !eqs.length;
+  $$('#tCard input, #tCard select, #tCard button').forEach(x => x.disabled = sem);
+  const cat = catalogoTestes();
+  $('#dlCat').innerHTML = [...cat].map(([k, v]) => `<option value="${esc(k)}">${esc(v.nome || '')}</option>`).join('');
+  $('#tInfo').innerHTML = sem ? '⚠️ Nenhum equipamento cadastrado nesta unidade. <a href="#" onclick="irPara(\'equip\');return false">Cadastre o primeiro equipamento</a> para liberar os testes.'
+    : `${uniq(S.config.filter(c => c.equipamento === $('#tEq').value).map(c => c.codigo)).length} teste(s) neste equipamento.`;
+}
+$('#tEq').onchange = () => renderTeste();
+$('#tCod').addEventListener('input', () => {
+  const v = catalogoTestes().get($('#tCod').value.trim().toUpperCase()) || catalogoTestes().get($('#tCod').value.trim());
+  if (!v) return;
+  const p = (sel, val) => { const el = $(sel); if (!el.value || el.value === el.dataset.auto) { el.value = val; el.dataset.auto = val; } };   // só troca o que veio do preenchimento automático
+  p('#tNome', v.nome || ''); p('#tUn', v.un || ''); p('#tCv', isFinite(v.cv) ? String(v.cv).replace('.', ',') : '');
+});
+$('#tSalvar').onclick = async () => {
+  if (!S.pronto) return toast('Base não conectada', true);
+  const eq = $('#tEq').value, cod = $('#tCod').value.trim(), niveis = uniq($('#tNiv').value.split(';').map(x => x.trim()).filter(Boolean));
+  if (!eq) return toast('Cadastre um equipamento primeiro', true);
+  if (!cod) { $('#tCod').focus(); return toast('Informe o código do teste', true); }
+  if (!niveis.length) { $('#tNiv').focus(); return toast('Informe pelo menos um nível de controle', true); }
+  const novos = niveis.filter(n => !S.config.some(c => c.equipamento === eq && c.codigo.toLowerCase() === cod.toLowerCase() && c.nivel === n));
+  if (!novos.length) {
+    toast('Opa! Teste já cadastrado neste equipamento!', true, 4000);
+    Quali.falar(`<b>Opa! Teste já cadastrado!</b><br>${sorteia(FRASES_TESTE_REPETIDO)}`, [], {tempo: 6000, auto: true, humor: 'preocupado'});
+    return;
+  }
+  const e = (S.equip || []).find(x => x.nome === eq) || {};
+  const add = novos.map(n => addCfg({setor: e.setor || '', equipamento: eq, codigo: cod, analito: $('#tNome').value.trim() || cod, unidade: $('#tUn').value.trim(), nivel: n,
+    lote: '', validade: '', inicio: '', media: NaN, dp: NaN, cvmax: num($('#tCv').value), alvo_fab: NaN, lim_fab: NaN, ativo: true}));
+  try { await salvarConfig(); } catch (err) { add.forEach(delCfg); return toast('Erro: ' + err.message, true); }
+  toast(`${cod} cadastrado com ${novos.length} nível(is). Agora cadastre e ative o lote com a média e o DP.`, false, 6000);
+  ['#tCod', '#tNome', '#tUn', '#tCv'].forEach(k => $(k).value = '');
+  S.cfgDestaque = new Set(add); $('#cEquip').value = eq;
+  preencherSelects(); renderTeste(); renderLote(); renderCfgTab();
+  $('#kEq').value = eq; $('#kCod').value = cod; renderLote();
+};
 function renderConfig() {
+  renderTeste();
   if (!$('#cNPar').value) $('#cNPar').value = S.set.nParalelo || 20;
   renderLote(); renderReserva(); renderParalelo(); renderCfgTab();
 }
@@ -2617,11 +2810,10 @@ function abrirRegrasAnalito(c) {
   };
   $('#dlg').showModal();
 }
-$('#cNovo').onclick = () => { addCfg({setor: '', equipamento: $('#cEquip').value || '', codigo: '', analito: '', unidade: '', nivel: '', lote: '', validade: '', media: NaN, dp: NaN, cvmax: NaN, alvo_fab: NaN, lim_fab: NaN, ativo: true}); $('#cBusca').value = ''; renderCfgTab(); const ws = $('#cTab').parentNode; ws.scrollTop = ws.scrollHeight; };
 $('#cSalvar').onclick = async () => {
   if (!S.pronto) return toast('Base não conectada', true);
-  const inval = S.config.filter(c => !c.equipamento || !c.codigo || !c.nivel || !(c.dp > 0) || !isFinite(c.media));
-  if (inval.length) return toast(`${inval.length} linha(s) sem equipamento, código, nível, média ou DP válido`, true);
+  const inval = S.config.filter(c => !c.equipamento || !c.codigo || !c.nivel || (isFinite(c.media) !== (c.dp > 0)));
+  if (inval.length) return toast(`${inval.length} linha(s) sem equipamento, código ou nível, ou com média sem DP (ou DP sem média)`, true);
   const ch = S.config.map(c => chaveCfg(c.equipamento, c.codigo, c.nivel)); if (ch.length !== new Set(ch).size) return toast('Há linhas repetidas (mesmo equipamento, código e nível)', true);
   try { await salvarConfig(); if (S.loteAtivPend && S.loteAtivPend.length) { await anexarLotes(S.loteAtivPend); S.loteAtivPend = null; renderReserva(); } toast('Cadastro salvo'); $('#cSalvar').textContent = 'Salvar cadastro'; S.cfgDestaque = null; preencherSelects(); renderCfgTab(); renderLote(); } catch (e) { toast('Erro: ' + e.message, true); }
 };
