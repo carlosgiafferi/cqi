@@ -360,17 +360,15 @@ ol.passos li{margin-bottom:6px}
 <section id="sec-config">
   <div class="card">
     <h2>Cadastrar lote de controle <span class="upNome"></span></h2>
-    <p class="muted peq" style="margin-top:-6px">Ao cadastrar um lote novo, ele substitui o lote anterior na tabela abaixo. Os resultados já lançados continuam com o lote, a média e o DP da época.</p>
+    <p class="muted peq" style="margin-top:-6px">O lote vale para todos os níveis do analito. Ao cadastrar um lote novo, ele substitui o lote anterior na tabela abaixo. Os resultados já lançados continuam com o lote, a média e o DP da época.</p>
     <div class="linha" style="align-items:flex-end">
       <label class="f">Equipamento<select id="kEq"></select></label>
       <label class="f" style="min-width:230px">Analito<select id="kCod"></select></label>
-      <label class="f">Nível<select id="kNiv"></select></label>
       <label class="f">Lote<input type="text" id="kLote" placeholder="nº do lote" style="width:140px"></label>
       <label class="f">Validade<input type="date" id="kVal"></label>
-      <label class="f">Média alvo<input type="text" id="kMed" inputmode="decimal" style="width:100px"></label>
-      <label class="f">DP alvo<input type="text" id="kDp" inputmode="decimal" style="width:90px"></label>
       <button class="prim" id="kSalvar">Cadastrar lote</button>
     </div>
+    <div class="linha" id="kAlvos" style="margin-top:10px;gap:18px"></div>
     <div class="peq muted" id="kInfo" style="margin-top:8px"></div>
   </div>
   <div class="card">
@@ -380,9 +378,17 @@ ol.passos li{margin-bottom:6px}
       <label class="f">Buscar<input type="text" id="cBusca" placeholder="código ou nome"></label>
       <button id="cNovo">+ Adicionar linha</button>
       <button id="cPadrao">Carregar lista de testes</button>
+      <button id="cSelModo">Selecionar…</button>
       <button class="prim" id="cSalvar">Salvar cadastro</button>
     </div>
     <div class="aviso info peq">Cada resultado guarda a média, o DP e o lote vigentes no momento do lançamento. Para trocar de lote, use o <b>Cadastrar lote de controle</b> acima: o histórico anterior continua correto. <b>Início</b> é a data em que o lote foi cadastrado (em itálico, quando estimada pelo primeiro resultado com esse lote).</div>
+    <div class="linha" id="cSelBar" style="display:none;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--accent-2);align-items:center">
+      <b class="peq" id="cSelN">0 selecionados</b>
+      <button class="peq" id="cSelTodos">Selecionar todos</button>
+      <button class="peq" id="cSelNenhum">Limpar seleção</button>
+      <button class="perigo peq" id="cSelApagar" disabled>Apagar selecionados</button>
+      <button class="peq" id="cSelSair">Cancelar</button>
+    </div>
     <div class="tab-wrap"><table class="cfg" id="cTab"></table></div>
   </div>
 </section>
@@ -2037,8 +2043,8 @@ const FRASES_LOTE_NOVO = [
   'Troca de lote feita! Bola pra frente e controle pra dentro. ⚽',
   'Lote novo, vida nova, Levey-Jennings novinho. 📈'
 ];
-const linhasLote = () => { const eq = $('#kEq').value, cod = $('#kCod').value, niv = $('#kNiv').value;
-  return S.config.filter(c => c.equipamento === eq && (!cod || c.codigo === cod) && c.nivel === niv); };
+const linhasLote = () => { const eq = $('#kEq').value, cod = $('#kCod').value;
+  return S.config.filter(c => c.equipamento === eq && (!cod || c.codigo === cod)); };
 function inicioLote(c) {   // data registrada; senão, o 1º resultado com esse lote
   if (c.inicio) return {d: c.inicio, est: false};
   if (!c.lote) return null;
@@ -2050,38 +2056,41 @@ function renderLote() {
   const eq = $('#kEq').value;
   opcoes('#kCod', analitosUP().filter(c => c.equipamento === eq).map(c => [c.codigo, c.analito && c.analito !== c.codigo ? `${c.codigo} – ${c.analito}` : c.codigo]), $('#kCod').value, 'Todos os analitos do equipamento');
   const cod = $('#kCod').value;
-  opcoes('#kNiv', [...new Set(S.config.filter(c => c.equipamento === eq && (!cod || c.codigo === cod)).map(c => c.nivel))].sort(), $('#kNiv').value);
-  $('#kMed').disabled = $('#kDp').disabled = !cod;
-  if (!cod) { $('#kMed').value = $('#kDp').value = ''; }
-  const l = linhasLote(), lotes = [...new Set(l.map(c => c.lote).filter(Boolean))];
-  $('#kInfo').innerHTML = !l.length ? 'Nenhum analito cadastrado para essa combinação.'
-    : cod ? `Lote atual: <b>${esc(l[0].lote || '—')}</b>${l[0].validade ? ` · validade ${brData(l[0].validade)}` : ''}${(() => { const i = inicioLote(l[0]); return i ? ` · em uso desde ${brData(i.d)}` : ''; })()}.`
-    : `${l.length} analito(s) neste nível · lote(s) atual(is): <b>${esc(lotes.join(', ') || '—')}</b>. Para vários analitos, a média e o DP do lote novo são preenchidos depois, na tabela.`;
+  const l = linhasLote().sort((a, b) => a.nivel.localeCompare(b.nivel)), lotes = [...new Set(l.map(c => c.lote).filter(Boolean))];
+  $('#kAlvos').innerHTML = cod ? l.map((c, j) => `<div style="display:flex;gap:8px;align-items:flex-end;padding:8px 10px;border:1px solid var(--line);border-radius:10px">
+      <b class="peq" style="align-self:center;min-width:90px">${esc(c.nivel)}</b>
+      <label class="f">Média alvo<input type="text" data-km="${j}" inputmode="decimal" style="width:100px"></label>
+      <label class="f">DP alvo<input type="text" data-kd="${j}" inputmode="decimal" style="width:90px"></label></div>`).join('') : '';
+  const ini = l.map(inicioLote).filter(Boolean).sort((a, b) => a.d.localeCompare(b.d))[0];
+  $('#kInfo').innerHTML = !l.length ? 'Nenhum analito cadastrado para este equipamento.'
+    : cod ? `Lote atual: <b>${esc(lotes.join(', ') || '—')}</b>${l[0].validade ? ` · validade ${brData(l[0].validade)}` : ''}${ini ? ` · em uso desde ${brData(ini.d)}` : ''} · ${l.length} nível(is). Média e DP do lote novo podem ser preenchidos aqui ou depois, na tabela.`
+    : `${new Set(l.map(c => c.codigo)).size} analito(s), ${l.length} linha(s) com todos os níveis · lote(s) atual(is): <b>${esc(lotes.join(', ') || '—')}</b>. Para vários analitos, a média e o DP do lote novo são preenchidos depois, na tabela.`;
 }
 $('#kEq').onchange = () => { $('#kCod').value = ''; renderLote(); };
-$('#kCod').onchange = $('#kNiv').onchange = () => renderLote();
+$('#kCod').onchange = () => renderLote();
 $('#kSalvar').onclick = async () => {
   const lote = $('#kLote').value.trim(), val = $('#kVal').value, cod = $('#kCod').value;
   if (!lote) return toast('Informe o número do lote', true);
   if (!val) return toast('Informe a data de validade do lote', true);
   if (val < hoje() && !confirm(`A validade informada (${brData(val)}) já passou. Cadastrar mesmo assim?`)) return;
-  const alvo = linhasLote(); if (!alvo.length) return toast('Nenhum analito para essa combinação de equipamento e nível', true);
+  const alvo = linhasLote(); if (!alvo.length) return toast('Nenhum analito cadastrado para este equipamento', true);
   const igual = c => (c.lote || '').trim().toLowerCase() === lote.toLowerCase();
   const novos = alvo.filter(c => !igual(c)), repet = alvo.length - novos.length;
+  const alvos = new Map(alvo.slice().sort((a, b) => a.nivel.localeCompare(b.nivel)).map((c, j) => [c, [num($(`[data-km="${j}"]`)?.value || ''), num($(`[data-kd="${j}"]`)?.value || '')]]));
+  if (cod) for (const [c, [m, d]] of alvos) if (isFinite(m) !== isFinite(d) || (isFinite(d) && !(d > 0))) return toast(`${c.nivel}: informe média e DP juntos, com DP maior que zero (ou deixe os dois em branco)`, true);
   if (!novos.length) {
     toast('Opa! Lote já cadastrado!', true, 4000);
     Quali.falar(`<b>Opa! Lote já cadastrado!</b><br>${sorteia(FRASES_LOTE_REPETIDO)}`, [], {tempo: 6000, auto: true, humor: 'preocupado'});
     return;
   }
   const usado = novos.filter(c => S.pontos.some(p => p.equipamento === c.equipamento && p.codigo === c.codigo && p.nivel === c.nivel && (p.lote || '').trim().toLowerCase() === lote.toLowerCase()));
-  if (usado.length && !confirm(`O lote ${lote} já foi usado antes em ${usado.length} analito(s) deste nível e depois substituído. Cadastrar de novo?`)) return;
-  const med = num($('#kMed').value), dp = num($('#kDp').value);
-  if (cod && (isFinite(med) !== isFinite(dp))) return toast('Informe média e DP juntos (ou deixe os dois em branco)', true);
+  if (usado.length && !confirm(`O lote ${lote} já foi usado antes em ${usado.length} linha(s) e depois substituído. Cadastrar de novo?`)) return;
   for (const c of novos) {
+    const [m, d] = alvos.get(c) || [NaN, NaN];
     c.lote = lote; c.validade = val; c.inicio = hoje();
-    if (cod && isFinite(med)) { c.media = med; c.dp = dp; } else { c.media = NaN; c.dp = NaN; }
+    if (cod && isFinite(m)) { c.media = m; c.dp = d; } else { c.media = NaN; c.dp = NaN; }
   }
-  $('#kLote').value = $('#kVal').value = $('#kMed').value = $('#kDp').value = '';
+  $('#kLote').value = $('#kVal').value = '';
   $('#cEquip').value = $('#kEq').value; $('#cBusca').value = cod; S.cfgDestaque = new Set(novos);
   renderLote(); renderCfgTab();
   const faltam = novos.filter(c => !(c.dp > 0) || !isFinite(c.media)).length;
@@ -2106,19 +2115,41 @@ function resumoRegrasCompleto(o) {
   return `rejeição: ${f('rejeitar') || '—'}; alerta: ${f('alertar') || '—'}`;
 }
 $('#cEquip').onchange = $('#cBusca').oninput = () => renderCfgTab();
-const CFG_EDIT = [['setor', 'Setor'], ['equipamento', 'Equipamento'], ['codigo', 'Código'], ['analito', 'Analito'], ['unidade', 'Unidade'], ['nivel', 'Nível'], ['lote', 'Lote'], ['validade', 'Validade'], ['inicio', 'Início'], ['media', 'Média alvo'], ['dp', 'DP alvo'], ['cvmax', 'CV% máx'], ['alvo_fab', 'Alvo bula'], ['lim_fab', 'Limite bula ±']];
+const CFG_EDIT = [['setor', 'Setor'], ['equipamento', 'Equipamento'], ['codigo', 'Código'], ['analito', 'Analito'], ['unidade', 'Unidade'], ['nivel', 'Nível'], ['lote', 'Lote'], ['inicio', 'Início'], ['validade', 'Validade'], ['media', 'Média alvo'], ['dp', 'DP alvo'], ['cvmax', 'CV% máx'], ['alvo_fab', 'Alvo bula'], ['lim_fab', 'Limite bula ±']];
 const NUMCOLS = ['media', 'dp', 'cvmax', 'alvo_fab', 'lim_fab'];
 function renderCfgTab() {
   const eq = $('#cEquip').value, q = $('#cBusca').value.trim().toLowerCase();
   const linhas = S.config.map((c, i) => [c, i]).filter(([c]) => (!eq || c.equipamento === eq) && (!q || (c.codigo + ' ' + c.analito).toLowerCase().includes(q)));
-  $('#cTab').innerHTML = `<thead><tr>${CFG_EDIT.map(([, l]) => `<th>${l}</th>`).join('')}<th>CV alvo</th><th>Ativo</th><th></th></tr></thead><tbody>
-    ${linhas.map(([c, i]) => `<tr data-i="${i}" style="${S.cfgDestaque && S.cfgDestaque.has(c) ? 'background:var(--accent-2)' : ''}">${CFG_EDIT.map(([k]) => k === 'lote' ? `<td title="Para trocar o lote, use Cadastrar lote de controle"><b>${esc(c.lote) || '<span class=muted>—</span>'}</b></td>`
+  const sm = !!S.cfgSel; S.cfgVis = linhas.map(([c]) => c);
+  $('#cTab').innerHTML = `<thead><tr>${sm ? '<th></th>' : ''}${CFG_EDIT.map(([, l]) => `<th>${l}</th>`).join('')}<th>CV alvo</th><th>Ativo</th><th></th></tr></thead><tbody>
+    ${linhas.map(([c, i]) => `<tr data-i="${i}" style="${(sm && S.cfgSel.has(c)) || (S.cfgDestaque && S.cfgDestaque.has(c)) ? 'background:var(--accent-2)' : ''}">${sm ? `<td><input type="checkbox" data-sel ${S.cfgSel.has(c) ? 'checked' : ''} style="width:auto;transform:scale(1.2)"></td>` : ''}${CFG_EDIT.map(([k]) => k === 'lote' ? `<td title="Para trocar o lote, use Cadastrar lote de controle"><b>${esc(c.lote) || '<span class=muted>—</span>'}</b></td>`
       : k === 'inicio' ? `<td class="peq" style="white-space:nowrap">${(i0 => i0 ? (i0.est ? `<i title="Estimada pelo primeiro resultado com este lote">${brData(i0.d)}</i>` : brData(i0.d)) : '<span class=muted>—</span>')(inicioLote(c))}</td>`
       : `<td><input data-k="${k}" ${k === 'validade' ? 'type="date"' : ''} class="${NUMCOLS.includes(k) ? 'w-s' : ''}" value="${esc(NUMCOLS.includes(k) ? (isFinite(c[k]) ? String(c[k]).replace('.', ',') : '') : c[k])}"></td>`).join('')}
       <td class="n peq">${isFinite(c.dp / c.media) ? fmt(c.dp / c.media * 100, 2) + '%' : ''}</td>
-      <td><input type="checkbox" data-k="ativo" ${c.ativo ? 'checked' : ''} style="width:auto"></td><td><button class="perigo peq" data-del>✕</button></td></tr>`).join('')}</tbody>`;
+      <td><input type="checkbox" data-k="ativo" ${c.ativo ? 'checked' : ''} style="width:auto"></td><td>${sm ? '' : '<button class="perigo peq" data-del>✕</button>'}</td></tr>`).join('')}</tbody>`;
+  atualizarSelBar();
 }
+function atualizarSelBar() {
+  const on = !!S.cfgSel; $('#cSelBar').style.display = on ? '' : 'none'; $('#cSelModo').style.display = on ? 'none' : '';
+  if (!on) return; const n = S.cfgSel.size;
+  $('#cSelN').textContent = n === 1 ? '1 selecionado' : `${n} selecionados`;
+  $('#cSelApagar').disabled = !n; $('#cSelApagar').textContent = n ? `Apagar selecionados (${n})` : 'Apagar selecionados';
+}
+$('#cSelModo').onclick = () => { S.cfgSel = new Set(); renderCfgTab(); };
+$('#cSelSair').onclick = () => { S.cfgSel = null; renderCfgTab(); };
+$('#cSelTodos').onclick = () => { (S.cfgVis || []).forEach(c => S.cfgSel.add(c)); renderCfgTab(); };
+$('#cSelNenhum').onclick = () => { S.cfgSel.clear(); renderCfgTab(); };
+$('#cSelApagar').onclick = () => {
+  const sel = [...S.cfgSel]; if (!sel.length) return;
+  const comRes = sel.filter(c => S.pontos.some(p => p.equipamento === c.equipamento && p.codigo === c.codigo && p.nivel === c.nivel)).length;
+  if (!confirm(`Apagar ${sel.length} linha(s) do cadastro?` + (comRes ? `\n\nAtenção: ${comRes} delas têm resultados lançados. Os resultados não são apagados, mas o recomendado é só desmarcar "Ativo".` : '') + '\n\nA exclusão só vale depois de clicar em Salvar cadastro.')) return;
+  sel.forEach(delCfg); S.cfgSel = null; renderCfgTab(); renderLote();
+  $('#cSalvar').textContent = 'Salvar cadastro *';
+  toast(`${sel.length} linha(s) apagada(s) — clique em Salvar cadastro para confirmar`, false, 5000);
+};
 $('#cTab').addEventListener('change', e => {
+  if (e.target.matches('[data-sel]')) { const c = S.config[+e.target.closest('tr').dataset.i];
+    e.target.checked ? S.cfgSel.add(c) : S.cfgSel.delete(c); e.target.closest('tr').style.background = e.target.checked ? 'var(--accent-2)' : ''; atualizarSelBar(); return; }
   const tr = e.target.closest('tr[data-i]'); if (!tr) return;
   const c = S.config[+tr.dataset.i], k = e.target.dataset.k;
   if (k === 'ativo') c.ativo = e.target.checked; else if (NUMCOLS.includes(k)) c[k] = num(e.target.value); else c[k] = e.target.value.trim();
@@ -2288,7 +2319,7 @@ $('#cSalvar').onclick = async () => {
   const inval = S.config.filter(c => !c.equipamento || !c.codigo || !c.nivel || !(c.dp > 0) || !isFinite(c.media));
   if (inval.length) return toast(`${inval.length} linha(s) sem equipamento, código, nível, média ou DP válido`, true);
   const ch = S.config.map(c => chaveCfg(c.equipamento, c.codigo, c.nivel)); if (ch.length !== new Set(ch).size) return toast('Há linhas repetidas (mesmo equipamento, código e nível)', true);
-  try { await salvarConfig(); toast('Configuração salva'); $('#cSalvar').textContent = 'Salvar cadastro'; S.cfgDestaque = null; preencherSelects(); renderCfgTab(); renderLote(); } catch (e) { toast('Erro: ' + e.message, true); }
+  try { await salvarConfig(); toast('Cadastro salvo'); $('#cSalvar').textContent = 'Salvar cadastro'; S.cfgDestaque = null; preencherSelects(); renderCfgTab(); renderLote(); } catch (e) { toast('Erro: ' + e.message, true); }
 };
 
 /* =====================================================================
