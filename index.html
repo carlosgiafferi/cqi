@@ -590,7 +590,7 @@ function aplicarUP() {   // monta as visões da unidade selecionada; tudo o mais
 function addCfg(c) { c.up = UP(); S.configTodos.push(c); S.config.push(c); return c; }
 function delCfg(c) { S.configTodos = S.configTodos.filter(x => x !== c); S.config = S.config.filter(x => x !== c); }
 /* Base padrão da Giafferi: qualquer computador novo já vem apontado para ela; basta entrar com a conta Microsoft. */
-const SQL_PADRAO = {url: '', cliente: '6961dbb1-bced-4fc6-875d-b0bd757d598b', tenant: 'bf79bd14-1757-4003-86bc-cf0fb6c738c9'};
+const SQL_PADRAO = {url: 'https://cqi-api.bravestone-e20a2b46.brazilsouth.azurecontainerapps.io', cliente: '6961dbb1-bced-4fc6-875d-b0bd757d598b', tenant: 'bf79bd14-1757-4003-86bc-cf0fb6c738c9'};
 if (S.set.modo !== 'local') S.set.modo = 'sql';   // OneDrive, Google e pasta sincronizada foram retirados
 if (!S.set.odClientId) S.set.odClientId = SQL_PADRAO.cliente;
 if (!S.set.odTenant) S.set.odTenant = SQL_PADRAO.tenant;
