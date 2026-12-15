@@ -1180,7 +1180,7 @@ function quaHelp() {
   const extra = pend ? `<br><br>Ah, e há <b>${pend}</b> corrida(s) rejeitada(s) sem ação corretiva.` : '';
   const bts = pend ? [{t: 'Ver pendências', fn: () => irPara('pend')}] : [];
   const dicas = {
-    home: 'Oi! Eu sou o ${esc(mascoteAtual().nome)}, da dupla Levey & Jennings. Fico de olho nos controles e aviso quando alguma regra de Westgard for violada, sugerindo o que fazer.',
+    home: `Oi! Eu sou o <b>${esc(mascoteAtual().nome)}</b>, da dupla Levey &amp; Jennings. Fico de olho nos controles e aviso quando alguma regra de Westgard for violada, sugerindo o que fazer.`,
     lancar: 'Digite os valores e eu avalio na hora. Se algum ficar <b>rejeitado</b>, clique no 💡 da linha para ver a minha leitura e as condutas.',
     importar: 'Envie o arquivo exportado pelo hematológico. Eu ignoro sozinho as corridas que já estão na base.',
     lj: 'No gráfico, clique em qualquer ponto para registrar ação corretiva. Embaixo do título eu deixo a minha leitura da série.',
