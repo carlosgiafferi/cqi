@@ -414,9 +414,30 @@ ol.passos li{margin-bottom:6px}
       <label class="f">CV% máx<input type="text" id="tCv" inputmode="decimal" style="width:80px"></label>
       <button class="prim" id="tSalvar">Cadastrar teste</button>
     </div>
+    <div class="linha" style="align-items:flex-end;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)">
+      <span class="peq muted" style="align-self:center">Ou carregue de uma vez a lista padrão de um setor:</span>
+      <label class="f">Setor<select id="tSetor"></select></label>
+      <button id="tSetorBtn">Carregar testes do setor</button>
+      <span class="peq muted" id="tSetorInfo" style="align-self:center"></span>
+    </div>
     <datalist id="dlCat"></datalist>
     <div class="peq muted" id="tInfo" style="margin-top:8px"></div>
-    <div class="tab-wrap" style="margin-top:10px;max-height:320px"><table id="tTab"></table></div>
+  </div>
+  <div class="card">
+    <h2>Testes cadastrados <span class="upNome"></span></h2>
+    <div class="linha" style="margin-bottom:10px">
+      <label class="f">Equipamento<select id="tFiltro"></select></label>
+      <label class="f">Buscar<input type="text" id="tBusca" placeholder="código ou nome" style="width:180px"></label>
+    </div>
+    <div class="linha" id="tSelBar" style="display:none;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--accent-2);align-items:center">
+      <b class="peq" id="tSelN">0 selecionados</b>
+      <button class="peq" id="tSelTodos">Selecionar todos</button>
+      <button class="peq" id="tSelNenhum">Limpar seleção</button>
+      <button class="perigo peq" id="tSelApagar" disabled>Apagar selecionados</button>
+      <button class="peq" id="tSelSair">Cancelar</button>
+    </div>
+    <div class="tab-wrap" style="max-height:520px"><table class="cfg" id="tTab"></table></div>
+    <p class="peq muted" style="margin:8px 0 0">A seleção e o <b>Ativo</b> são os mesmos do Cadastro de Controles: desmarcar Ativo aqui desativa todos os níveis do teste (ele sai do lançamento), e apagar aqui apaga as linhas de todos os níveis.</p>
   </div>
 </section>
 
@@ -2315,9 +2336,27 @@ const FRASES_TESTE_REPETIDO = [
   'Já tenho esse aqui na tabela, com todos os níveis. 👀',
   'Repetiu! Se for para trocar o lote, é lá no Cadastrar lote. 😉'
 ];
+/* Listas padrão por setor: Bioquímica = os 30 analitos da planilha do laboratório;
+   Hematologia = parâmetros com o mesmo código e unidade dos arquivos Mindray (BC-6000/6200), para a importação casar sozinha. */
+const HEMATO_PADRAO = [['WBC', 'Leucócitos', '10^3/uL'], ['RBC', 'Hemácias', '10^6/uL'], ['HGB', 'Hemoglobina', 'g/dL'], ['HCT', 'Hematócrito', '%'],
+  ['MCV', 'VCM', 'fL'], ['MCH', 'HCM', 'pg'], ['MCHC', 'CHCM', 'g/dL'], ['PLT', 'Plaquetas', '10^3/uL'],
+  ['Neu#', 'Neutrófilos (abs.)', '10^3/uL'], ['Linf#', 'Linfócitos (abs.)', '10^3/uL'], ['Mon#', 'Monócitos (abs.)', '10^3/uL'], ['Eos#', 'Eosinófilos (abs.)', '10^3/uL'], ['Bas#', 'Basófilos (abs.)', '10^3/uL'],
+  ['Neu%', 'Neutrófilos (%)', '%'], ['Linf%', 'Linfócitos (%)', '%'], ['Mon%', 'Monócitos (%)', '%'], ['Eos%', 'Eosinófilos (%)', '%'], ['Bas%', 'Basófilos (%)', '%'],
+  ['RDW-CV', 'RDW-CV', '%'], ['RDW-SD', 'RDW-SD', 'fL'], ['MPV', 'VPM', 'fL'], ['PDW', 'PDW', ''], ['PCT', 'Plaquetócrito', '%']];
+function catalogoSetores() {
+  const bio = [], vistos = new Set();
+  for (const [cod, nome, niv, , , cv, un] of (SEED && SEED.cfg) || []) {
+    if (!vistos.has(cod)) { vistos.add(cod); bio.push({cod, nome, un, cv, niveis: []}); }
+    bio.find(t => t.cod === cod).niveis.push(niv);
+  }
+  return {
+    'Bioquímica': bio,
+    'Hematologia': HEMATO_PADRAO.map(([cod, nome, un]) => ({cod, nome, un, cv: NaN, niveis: ['Baixo', 'Médio', 'Alto']}))
+  };
+}
 function catalogoTestes() {   // lista padrão (30 analitos) + o que já foi cadastrado em qualquer equipamento
   const m = new Map();
-  for (const [cod, nome, , , , cv, un] of (SEED && SEED.cfg) || []) if (!m.has(cod)) m.set(cod, {nome, un, cv});
+  for (const lista of Object.values(catalogoSetores())) for (const t of lista) if (!m.has(t.cod)) m.set(t.cod, {nome: t.nome, un: t.un, cv: t.cv});
   for (const c of S.configTodos || []) if (c.codigo && !m.has(c.codigo)) m.set(c.codigo, {nome: c.analito, un: c.unidade, cv: c.cvmax});
   return m;
 }
@@ -2326,19 +2365,110 @@ function renderTeste() {
   opcoes('#tEq', eqs, $('#tEq').value);
   const sem = !eqs.length;
   $$('#tCard input, #tCard select, #tCard button').forEach(x => x.disabled = sem);
+  const setores = catalogoSetores(), eqObj = (S.equip || []).find(x => x.nome === $('#tEq').value) || {};
+  const setorEq = Object.keys(setores).find(k => (eqObj.setor || '').toLowerCase().startsWith(k.toLowerCase().slice(0, 5))) || '';
+  if (!$('#tSetor').dataset.eq || $('#tSetor').dataset.eq !== $('#tEq').value) { $('#tSetor').dataset.eq = $('#tEq').value; $('#tSetor').value = ''; }
+  opcoes('#tSetor', Object.entries(setores).map(([k, v]) => [k, `${k} (${v.length} testes)`]), $('#tSetor').value || setorEq);
+  const lst = setores[$('#tSetor').value] || [], ja = lst.filter(t => S.config.some(c => c.equipamento === $('#tEq').value && c.codigo === t.cod)).length;
+  $('#tSetorInfo').textContent = sem ? '' : ja ? `${ja} de ${lst.length} já cadastrados neste equipamento` : `níveis: ${(lst[0] || {niveis: []}).niveis.join(', ')}`;
   const cat = catalogoTestes();
   $('#dlCat').innerHTML = [...cat].map(([k, v]) => `<option value="${esc(k)}">${esc(v.nome || '')}</option>`).join('');
   const eqSel = $('#tEq').value, linhas = S.config.filter(c => c.equipamento === eqSel);
   const cods = uniq(linhas.map(c => c.codigo));
   $('#tInfo').innerHTML = sem ? '⚠️ Nenhum equipamento cadastrado nesta unidade. <a href="#" onclick="irPara(\'equip\');return false">Cadastre o primeiro equipamento</a> para liberar os testes.' : `${cods.length} teste(s) em <b>${esc(eqSel)}</b>.`;
-  $('#tTab').innerHTML = sem || !cods.length ? '' : `<thead><tr><th>Código</th><th>Analito</th><th>Unidade</th><th>Níveis</th><th>Lote atual</th><th>Situação</th></tr></thead><tbody>${cods.map(cod => {
-    const ls = linhas.filter(c => c.codigo === cod), c0 = ls[0], ok = ls.every(c => c.dp > 0 && isFinite(c.media) && c.lote);
-    return `<tr><td><b>${esc(cod)}</b></td><td>${esc(c0.analito || '')}</td><td>${esc(c0.unidade || '')}</td><td class="peq">${ls.map(c => esc(c.nivel)).join('<br>')}</td><td>${esc(uniq(ls.map(c => c.lote).filter(Boolean)).join(', ')) || '<span class="muted">sem lote</span>'}</td>
-      <td>${!ls.some(c => c.ativo) ? '<span class="chip EXCLUIDO">inativo</span>' : ok ? '<span class="chip OK">pronto para lançar</span>' : `<a href="#" class="peq" data-tlote="${esc(cod)}">cadastrar lote e alvos →</a>`}</td></tr>`; }).join('')}</tbody>`;
+  renderTesteLista();
 }
 $('#tEq').onchange = () => renderTeste();
+$('#tSetor').onchange = () => renderTeste();
+$('#tSetorBtn').onclick = async () => {
+  if (!S.pronto) return toast('Base não conectada', true);
+  const eq = $('#tEq').value, setor = $('#tSetor').value, lista = catalogoSetores()[setor] || [];
+  if (!eq || !lista.length) return;
+  const e = (S.equip || []).find(x => x.nome === eq) || {};
+  const faltam = [];
+  for (const t of lista) for (const n of t.niveis) if (!S.config.some(c => c.equipamento === eq && c.codigo.toLowerCase() === t.cod.toLowerCase() && c.nivel === n)) faltam.push([t, n]);
+  if (!faltam.length) {
+    toast('Opa! Todos os testes desse setor já estão cadastrados neste equipamento!', true, 4500);
+    Quali.falar(`<b>Opa! Já está tudo aqui.</b><br>${sorteia(FRASES_TESTE_REPETIDO)}`, [], {tempo: 6000, auto: true, humor: 'preocupado'});
+    return;
+  }
+  const nTestes = uniq(faltam.map(([t]) => t.cod)).length;
+  if (!confirm(`Cadastrar ${nTestes} teste(s) de ${setor} em ${eq}, com os níveis ${lista[0].niveis.join(', ')} (${faltam.length} linhas)?\n\nDepois é só cadastrar e ativar os lotes com média e DP em Cadastro de Controles. Testes que o equipamento não faz podem ser desativados ou apagados lá.`)) return;
+  const add = faltam.map(([t, n]) => addCfg({setor: e.setor || setor, equipamento: eq, codigo: t.cod, analito: t.nome, unidade: t.un, nivel: n,
+    lote: '', validade: '', inicio: '', media: NaN, dp: NaN, cvmax: t.cv, alvo_fab: NaN, lim_fab: NaN, ativo: true}));
+  try { await salvarConfig(); } catch (err) { add.forEach(delCfg); return toast('Erro: ' + err.message, true); }
+  preencherSelects(); renderTeste();
+  toast(`${nTestes} teste(s) de ${setor} cadastrados em ${eq}`, false, 5000);
+  Quali.falar(`Pronto! <b>${nTestes} testes</b> de ${esc(setor)} entraram em ${esc(eq)}. 🧪 Agora é cadastrar os lotes com média e DP.`, [{t: 'Cadastrar lotes', fn: () => irParaLote(eq, '')}, {t: 'Depois'}], {tempo: 9000, auto: true});
+};
 function irParaLote(eq, cod) { irPara('config'); $('#kEq').value = eq; renderLote(); if (cod) { $('#kCod').value = cod; renderLote(); } $('#kLote').focus(); }
-$('#tTab').addEventListener('click', e => { const a = e.target.closest('[data-tlote]'); if (!a) return; e.preventDefault(); irParaLote($('#tEq').value, a.dataset.tlote); });
+/* ---- lista de testes (um teste = todas as linhas/níveis de equipamento + código) ---- */
+const chaveTeste = c => c.equipamento + '\u0001' + c.codigo;
+function testesDaUnidade() {
+  const m = new Map();
+  for (const c of S.config) { const k = chaveTeste(c); if (!m.has(k)) m.set(k, []); m.get(k).push(c); }
+  return m;
+}
+function renderTesteLista() {
+  opcoes('#tFiltro', equipamentos(), $('#tFiltro').value, 'Todos');
+  const fe = $('#tFiltro').value, q = $('#tBusca').value.trim().toLowerCase(), sm = !!S.tSel;
+  const grupos = new Map();
+  for (const [k, ls] of testesDaUnidade()) {
+    const c0 = ls[0];
+    if (fe && c0.equipamento !== fe) continue;
+    if (q && !(c0.codigo + ' ' + (c0.analito || '')).toLowerCase().includes(q)) continue;
+    if (!grupos.has(c0.equipamento)) grupos.set(c0.equipamento, []);
+    grupos.get(c0.equipamento).push([k, ls]);
+  }
+  S.tVis = [...grupos.values()].flat().map(([k]) => k);
+  const caixa = extra => `<input type="checkbox" ${extra} ${sm ? '' : 'disabled title="Clique em Seleção para marcar"'} style="width:auto;transform:scale(1.2);${sm ? 'cursor:pointer' : 'opacity:.35;cursor:not-allowed'}">`;
+  let h = '';
+  for (const [eq, lista] of grupos) {
+    const e = (S.equip || []).find(x => x.nome === eq) || {};
+    const todos = sm && lista.every(([k]) => S.tSel.has(k));
+    h += `<tr class="cg-topo"><td style="text-align:center">${caixa(`data-tgsel="${esc(eq)}" ${todos ? 'checked' : ''}`)}</td><td colspan="4"><div class="cg-linha"><span>Setor <b>${esc(e.setor || (S.config.find(c => c.equipamento === eq) || {}).setor || '—')}</b></span><span class="cg-bol">•</span><span>Equipamento <b>${esc(eq)}</b></span><span class="muted peq" style="margin-left:auto">${lista.length} teste(s)</span></div></td></tr>`;
+    h += lista.map(([k, ls]) => { const c0 = ls[0], at = ls.every(c => c.ativo), parcial = !at && ls.some(c => c.ativo);
+      return `<tr data-tk="${esc(k)}" style="${sm && S.tSel.has(k) ? 'background:var(--accent-2)' : ''}${at || parcial ? '' : ';opacity:.6'}">
+        <td style="text-align:center">${caixa(`data-tsel ${sm && S.tSel.has(k) ? 'checked' : ''}`)}</td>
+        <td><b>${esc(c0.codigo)}</b></td><td>${esc(c0.analito || '')}</td><td>${esc(c0.unidade || '')}</td>
+        <td style="text-align:center"><input type="checkbox" data-tativo ${at ? 'checked' : ''} style="width:auto" title="${parcial ? 'Ativo só em parte dos níveis: marque para ativar todos' : ''}"></td></tr>`; }).join('');
+  }
+  $('#tTab').innerHTML = `<thead><tr><th style="text-align:center;width:1%"><button class="peq" id="tSelModo" style="white-space:nowrap;padding:4px 10px;font-size:12px;${sm ? 'border-color:var(--accent);color:var(--accent);font-weight:600' : ''}">${sm ? 'Cancelar' : 'Seleção'}</button></th><th>Código</th><th>Analito</th><th>Unidade</th><th style="text-align:center;width:1%">Ativo</th></tr></thead>
+    <tbody>${h || '<tr><td colspan="5" class="muted">Nenhum teste cadastrado.</td></tr>'}</tbody>`;
+  const n = sm ? S.tSel.size : 0;
+  $('#tSelBar').style.display = sm ? '' : 'none';
+  $('#tSelN').textContent = n === 1 ? '1 selecionado' : `${n} selecionados`;
+  $('#tSelApagar').disabled = !n; $('#tSelApagar').textContent = n ? `Apagar selecionados (${n})` : 'Apagar selecionados';
+}
+$('#tFiltro').onchange = () => renderTesteLista();
+$('#tBusca').oninput = () => renderTesteLista();
+$('#tSelTodos').onclick = () => { (S.tVis || []).forEach(k => S.tSel.add(k)); renderTesteLista(); };
+$('#tSelNenhum').onclick = () => { S.tSel.clear(); renderTesteLista(); };
+$('#tSelSair').onclick = () => { S.tSel = null; renderTesteLista(); };
+$('#tTab').addEventListener('click', e => { if (e.target.id === 'tSelModo') { S.tSel = S.tSel ? null : new Set(); renderTesteLista(); } });
+$('#tTab').addEventListener('change', async e => {
+  const t = e.target, mapa = testesDaUnidade();
+  if (t.matches('[data-tgsel]')) { for (const [k, ls] of mapa) if (ls[0].equipamento === t.dataset.tgsel && S.tVis.includes(k)) t.checked ? S.tSel.add(k) : S.tSel.delete(k); return renderTesteLista(); }
+  const tr = t.closest('tr[data-tk]'); if (!tr) return;
+  const k = tr.dataset.tk;
+  if (t.matches('[data-tsel]')) { t.checked ? S.tSel.add(k) : S.tSel.delete(k); return renderTesteLista(); }
+  if (t.matches('[data-tativo]')) {
+    const ls = mapa.get(k) || []; ls.forEach(c => c.ativo = t.checked);
+    try { await salvarConfig(); toast(`${ls[0].codigo} ${t.checked ? 'ativo' : 'inativo: sai do lançamento'}`); }
+    catch (err) { ls.forEach(c => c.ativo = !t.checked); toast('Erro: ' + err.message, true); }
+    preencherSelects(); renderTesteLista();
+  }
+});
+$('#tSelApagar').onclick = async () => {
+  const mapa = testesDaUnidade(), sel = [...S.tSel].filter(k => mapa.has(k)); if (!sel.length) return;
+  const linhas = sel.flatMap(k => mapa.get(k));
+  const comRes = sel.filter(k => { const c0 = mapa.get(k)[0]; return S.pontos.some(p => p.equipamento === c0.equipamento && p.codigo === c0.codigo); }).length;
+  if (!confirm(`Apagar ${sel.length} teste(s) (${linhas.length} linhas, todos os níveis) do cadastro?` + (comRes ? `\n\nAtenção: ${comRes} deles têm resultados lançados. Os resultados não são apagados, mas o recomendado é só desmarcar "Ativo".` : ''))) return;
+  linhas.forEach(delCfg);
+  try { await salvarConfig(); toast(`${sel.length} teste(s) apagado(s)`); }
+  catch (err) { S.configTodos = S.configTodos.concat(linhas); aplicarUP(); return toast('Erro: ' + err.message, true); }
+  S.tSel = null; preencherSelects(); renderTeste();
+};
 $('#tCod').addEventListener('input', () => {
   const v = catalogoTestes().get($('#tCod').value.trim().toUpperCase()) || catalogoTestes().get($('#tCod').value.trim());
   if (!v) return;
