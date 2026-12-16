@@ -69,6 +69,8 @@ tr.click{cursor:pointer} tr.click:hover td{background:#f7fafa}
 .chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11.5px;font-weight:600;white-space:nowrap}
 .chip.OK{background:var(--ok-bg);color:var(--ok)}
 .chip.ALERTA{background:var(--warn-bg);color:var(--warn)}
+a[data-tlote],#tInfo a,#kInfo a{color:var(--accent);font-weight:600}
+.tab-wrap:has(table:empty){display:none}
 .chip.PARALELO{background:#e8f0fc;color:#2f6fd6}
 .bal-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-2px 0 8px;padding:4px 6px;background:var(--soft);border-radius:8px;font-size:12.5px;color:var(--muted)}
 .bal-nav button{border:1px solid var(--line);background:#fff;border-radius:7px;width:30px;height:26px;padding:0;font-size:18px;line-height:1;cursor:pointer}
@@ -217,6 +219,7 @@ ol.passos li{margin-bottom:6px}
   <button data-aba="pend">Pendências <span id="badgePend" class="badge" style="display:none"></span></button>
   <span class="nav-div" aria-hidden="true"></span>
   <button data-aba="equip">Equipamentos</button>
+  <button data-aba="testes">Testes</button>
   <button data-aba="config">Cadastro de Controles</button>
   <button data-aba="regras">Regras de Westgard</button>
   <button data-aba="rel">Relatórios</button>
@@ -378,7 +381,7 @@ ol.passos li{margin-bottom:6px}
 <section id="sec-equip">
   <div class="card">
     <h2 id="eTitulo">Cadastrar equipamento <span class="upNome"></span></h2>
-    <p class="muted peq" style="margin-top:-6px">Comece por aqui: cada equipamento recebe depois os seus testes e lotes de controle, na aba Cadastro de Controles.</p>
+    <p class="muted peq" style="margin-top:-6px">Comece por aqui: cadastre o equipamento; depois vêm os testes dele (aba Testes) e os lotes de controle (Cadastro de Controles).</p>
     <div class="linha" style="align-items:flex-end">
       <label class="f">Nome do equipamento *<input type="text" id="eNome" placeholder="ex.: Erba XL-640" style="width:200px"></label>
       <label class="f">Setor<input type="text" id="eSetor" list="dlSetor" placeholder="ex.: Bioquímica" style="width:150px"></label>
@@ -398,10 +401,10 @@ ol.passos li{margin-bottom:6px}
   </div>
 </section>
 
-<section id="sec-config">
+<section id="sec-testes">
   <div class="card" id="tCard">
     <h2>Cadastrar teste <span class="upNome"></span></h2>
-    <p class="muted peq" style="margin-top:-6px">Escolha o equipamento e o teste. Os níveis de controle viram linhas na tabela abaixo; depois cadastre e ative o lote com a média e o DP de cada nível.</p>
+    <p class="muted peq" style="margin-top:-6px">Escolha o equipamento e o teste. Cada nível de controle vira uma linha; depois, em <b>Cadastro de Controles</b>, cadastre e ative o lote com a média e o DP de cada nível.</p>
     <div class="linha" style="align-items:flex-end">
       <label class="f">Equipamento<select id="tEq"></select></label>
       <label class="f">Código *<input type="text" id="tCod" list="dlCat" placeholder="ex.: GLI" style="width:110px"></label>
@@ -413,7 +416,11 @@ ol.passos li{margin-bottom:6px}
     </div>
     <datalist id="dlCat"></datalist>
     <div class="peq muted" id="tInfo" style="margin-top:8px"></div>
+    <div class="tab-wrap" style="margin-top:10px;max-height:320px"><table id="tTab"></table></div>
   </div>
+</section>
+
+<section id="sec-config">
   <div class="card">
     <h2>Cadastrar lote de controle <span class="upNome"></span></h2>
     <p class="muted peq" style="margin-top:-6px">O lote vale para todos os níveis do analito. Ao cadastrar, ele fica <b>de reserva</b>; quando for começar a usá-lo, escolha-o em <b>Lote em reserva</b> e clique em <b>Ativar</b>: aí ele substitui o lote anterior na tabela abaixo. Os resultados já lançados continuam com o lote, a média e o DP da época.</p>
@@ -1113,7 +1120,7 @@ function irPara(aba) {
 }
 function renderTudo() { preencherSelects(); renderAba(); }
 function renderAba() {
-  ({home: renderHome, assist: renderAssist, regras: renderRegras, rel: renderRelat, painel: renderPainel, lancar: () => { if (modoLanc() === 'manual') renderLancar(); }, lj: renderLJ, pend: renderPend, config: renderConfig, equip: renderEquip, base: renderBase})[abaAtual]();
+  ({home: renderHome, assist: renderAssist, regras: renderRegras, rel: renderRelat, painel: renderPainel, lancar: () => { if (modoLanc() === 'manual') renderLancar(); }, lj: renderLJ, pend: renderPend, config: renderConfig, equip: renderEquip, testes: renderTeste, base: renderBase})[abaAtual]();
   if (!S.pronto && abaAtual !== 'base') mostrarAvisoSemBase();
 }
 function mostrarAvisoSemBase() {
@@ -1476,7 +1483,8 @@ function quaHelp() {
     pend: 'Aqui estão as rejeições sem ação corretiva. Clique numa linha e use <b>Ver análise do assistente</b>.',
     rel: 'Escolha mês ou lote e gere em Word ou PDF. Eu incluo a interpretação de cada corrida rejeitada.',
     regras: 'Escolha <b>Regras Gerais</b> ou <b>Regras por Analito</b>, ajuste e clique em Cadastrar. Os modelos por Sigma preenchem tudo de uma vez.',
-    equip: 'Comece por aqui: cadastre cada equipamento da unidade. Depois, em Cadastro de Controles, entram os testes e os lotes de cada um.',
+    equip: 'Comece por aqui: cadastre cada equipamento da unidade. Depois vêm os testes (aba Testes) e os lotes (Cadastro de Controles).',
+    testes: 'Escolha o equipamento e cadastre os testes dele. Digitando o código, eu preencho o nome, a unidade e o CV% da lista padrão.',
     assist: 'Aqui você me troca pelo meu parceiro, me deixa mais quieto ou até me esconde. Embaixo ficam as condutas que eu sugiro: dá para escrever com a linguagem dos POPs de vocês.',
     config: 'Chegou lote novo? Cadastre aqui em cima: ele substitui o anterior e eu aviso se for repetido. Embaixo ficam os analitos, níveis e valores-alvo.',
     base: 'Aqui você escolhe onde ficam os registros. Cuidado com a zona de perigo lá embaixo!',
@@ -1536,6 +1544,7 @@ const ICONES = {
   config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   rel: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15.5h6M9 19h3"/>',
   regras: '<path d="M4 6h16M4 12h10M4 18h7"/><path d="M16 15l2 2 4-4"/>',
+  testes: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/>',
   equip: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4M7 9h4M7 12h7"/>',
   assist: '<circle cx="12" cy="8" r="4"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/><path d="M17 4l2-2M19.5 7h2.5"/>',
   base: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.6 1.5A3.8 3.8 0 0 1 17.5 18z"/>'
@@ -1563,7 +1572,8 @@ function renderHome() {
     ['painel', 'Painel de Avaliação', 'Situação de todos os analitos: CV, viés, rejeições e alertas.', `${eqs} equipamento(s)`],
     ['pend', 'Pendências', 'Corridas rejeitadas que ainda não têm ação corretiva registrada.', pend ? `${pend} pendente(s)` : 'Nenhuma pendência'],
     ['equip', 'Equipamentos', 'Cadastro dos equipamentos da unidade: setor, fabricante, modelo e nº de série.', `${(S.equip || []).filter(e => e.ativo).length} equipamento(s)`],
-    ['config', 'Cadastro de Controles', 'Testes de cada equipamento, lotes, validades e média e DP alvo.', 'Gestão da qualidade'],
+    ['testes', 'Testes', 'Testes de cada equipamento, com unidade, níveis de controle e CV% máximo.', `${uniq(S.config.map(c => c.equipamento + '|' + c.codigo)).length} teste(s)`],
+    ['config', 'Cadastro de Controles', 'Lotes, validades, reserva e paralelo, e média e DP alvo de cada nível.', 'Gestão da qualidade'],
     ['regras', 'Regras de Westgard', 'Regras gerais e por analito, com vigência e histórico de alterações.', 'Gestão da qualidade'],
     ['rel', 'Relatórios', 'Relatório mensal ou por lote, com gráficos, ações corretivas e campos de assinatura.', 'Word ou PDF'],
     ['assist', 'Assistente', 'Escolha entre Carlito e Sidnelson, ajuste quando ele fala e edite as condutas sugeridas.', mascoteAtual().nome],
@@ -2221,7 +2231,7 @@ const FRASES_EQ_REPETIDO = [
   'Equipamento repetido é igual controle duplicado: só confunde o Levey-Jennings. 📈'
 ];
 const FRASES_EQ_NOVO = [
-  'Equipamento novo na casa! 🎉 Agora é cadastrar os testes dele em Cadastro de Controles.',
+  'Equipamento novo na casa! 🎉 Agora é cadastrar os testes dele, na aba Testes.',
   'Bem-vindo à família CQI! 🔬 Próximo passo: os testes e os lotes de controle.',
   'Cadastrado! Que venham muitas corridas sem rejeição. 🍀'
 ];
@@ -2295,7 +2305,7 @@ $('#eSalvar').onclick = async () => {
   try { await salvarEquip(); } catch (err) { return toast('Erro: ' + err.message, true); }
   const novo = !eEditando || eEditando._novo;
   toast(novo ? `${nome} cadastrado` : 'Alterações salvas');
-  if (novo) Quali.falar(sorteia(FRASES_EQ_NOVO), [{t: 'Cadastrar testes', fn: () => { irPara('config'); $('#tEq').value = nome; renderTeste(); }}], {tempo: 9000, auto: true});
+  if (novo) Quali.falar(sorteia(FRASES_EQ_NOVO), [{t: 'Cadastrar testes', fn: () => { irPara('testes'); $('#tEq').value = nome; renderTeste(); $('#tCod').focus(); }}], {tempo: 9000, auto: true});
   limparFormEquip(); preencherSelects(); renderEquip();
 };
 
@@ -2318,10 +2328,17 @@ function renderTeste() {
   $$('#tCard input, #tCard select, #tCard button').forEach(x => x.disabled = sem);
   const cat = catalogoTestes();
   $('#dlCat').innerHTML = [...cat].map(([k, v]) => `<option value="${esc(k)}">${esc(v.nome || '')}</option>`).join('');
-  $('#tInfo').innerHTML = sem ? '⚠️ Nenhum equipamento cadastrado nesta unidade. <a href="#" onclick="irPara(\'equip\');return false">Cadastre o primeiro equipamento</a> para liberar os testes.'
-    : `${uniq(S.config.filter(c => c.equipamento === $('#tEq').value).map(c => c.codigo)).length} teste(s) neste equipamento.`;
+  const eqSel = $('#tEq').value, linhas = S.config.filter(c => c.equipamento === eqSel);
+  const cods = uniq(linhas.map(c => c.codigo));
+  $('#tInfo').innerHTML = sem ? '⚠️ Nenhum equipamento cadastrado nesta unidade. <a href="#" onclick="irPara(\'equip\');return false">Cadastre o primeiro equipamento</a> para liberar os testes.' : `${cods.length} teste(s) em <b>${esc(eqSel)}</b>.`;
+  $('#tTab').innerHTML = sem || !cods.length ? '' : `<thead><tr><th>Código</th><th>Analito</th><th>Unidade</th><th>Níveis</th><th>Lote atual</th><th>Situação</th></tr></thead><tbody>${cods.map(cod => {
+    const ls = linhas.filter(c => c.codigo === cod), c0 = ls[0], ok = ls.every(c => c.dp > 0 && isFinite(c.media) && c.lote);
+    return `<tr><td><b>${esc(cod)}</b></td><td>${esc(c0.analito || '')}</td><td>${esc(c0.unidade || '')}</td><td class="peq">${ls.map(c => esc(c.nivel)).join('<br>')}</td><td>${esc(uniq(ls.map(c => c.lote).filter(Boolean)).join(', ')) || '<span class="muted">sem lote</span>'}</td>
+      <td>${!ls.some(c => c.ativo) ? '<span class="chip EXCLUIDO">inativo</span>' : ok ? '<span class="chip OK">pronto para lançar</span>' : `<a href="#" class="peq" data-tlote="${esc(cod)}">cadastrar lote e alvos →</a>`}</td></tr>`; }).join('')}</tbody>`;
 }
 $('#tEq').onchange = () => renderTeste();
+function irParaLote(eq, cod) { irPara('config'); $('#kEq').value = eq; renderLote(); if (cod) { $('#kCod').value = cod; renderLote(); } $('#kLote').focus(); }
+$('#tTab').addEventListener('click', e => { const a = e.target.closest('[data-tlote]'); if (!a) return; e.preventDefault(); irParaLote($('#tEq').value, a.dataset.tlote); });
 $('#tCod').addEventListener('input', () => {
   const v = catalogoTestes().get($('#tCod').value.trim().toUpperCase()) || catalogoTestes().get($('#tCod').value.trim());
   if (!v) return;
@@ -2344,14 +2361,13 @@ $('#tSalvar').onclick = async () => {
   const add = novos.map(n => addCfg({setor: e.setor || '', equipamento: eq, codigo: cod, analito: $('#tNome').value.trim() || cod, unidade: $('#tUn').value.trim(), nivel: n,
     lote: '', validade: '', inicio: '', media: NaN, dp: NaN, cvmax: num($('#tCv').value), alvo_fab: NaN, lim_fab: NaN, ativo: true}));
   try { await salvarConfig(); } catch (err) { add.forEach(delCfg); return toast('Erro: ' + err.message, true); }
-  toast(`${cod} cadastrado com ${novos.length} nível(is). Agora cadastre e ative o lote com a média e o DP.`, false, 6000);
-  ['#tCod', '#tNome', '#tUn', '#tCv'].forEach(k => $(k).value = '');
+  toast(`${cod} cadastrado com ${novos.length} nível(is). Falta o lote com a média e o DP, em Cadastro de Controles.`, false, 6000);
+  ['#tCod', '#tNome', '#tUn', '#tCv'].forEach(k => { $(k).value = ''; $(k).dataset.auto = ''; });
   S.cfgDestaque = new Set(add); $('#cEquip').value = eq;
-  preencherSelects(); renderTeste(); renderLote(); renderCfgTab();
-  $('#kEq').value = eq; $('#kCod').value = cod; renderLote();
+  preencherSelects(); renderTeste();
+  Quali.falar(`<b>${esc(cod)}</b> cadastrado em ${esc(eq)}. Quer já cadastrar o lote e as médias?`, [{t: 'Cadastrar lote', fn: () => irParaLote(eq, cod)}, {t: 'Depois'}], {tempo: 9000, auto: true});
 };
 function renderConfig() {
-  renderTeste();
   if (!$('#cNPar').value) $('#cNPar').value = S.set.nParalelo || 20;
   renderLote(); renderReserva(); renderParalelo(); renderCfgTab();
 }
@@ -2393,7 +2409,7 @@ function renderLote() {
   const resv = [...new Set(lotesReserva().filter(r => r.equipamento === eq && (!cod || r.codigo === cod)).map(r => r.lote))];
   const parv = [...new Set(lotesParalelo().filter(r => r.equipamento === eq && (!cod || r.codigo === cod)).map(r => r.lote))];
   const resTxt = (resv.length ? ` · <b style="color:var(--accent)">na reserva: ${esc(resv.join(', '))}</b>` : '') + (parv.length ? ` · <b style="color:#2f6fd6">em paralelo: ${esc(parv.join(', '))}</b>` : '');
-  $('#kInfo').innerHTML = (!l.length ? 'Nenhum analito cadastrado para este equipamento.'
+  $('#kInfo').innerHTML = (!l.length ? 'Nenhum teste cadastrado para este equipamento. Cadastre na aba <a href="#" onclick="irPara(\'testes\');return false">Testes</a>.'
     : cod ? `Lote atual: <b>${esc(lotes.join(', ') || '—')}</b>${l[0].validade ? ` · validade ${brData(l[0].validade)}` : ''}${ini ? ` · em uso desde ${brData(ini.d)}` : ''} · ${l.length} nível(is). Média e DP do lote novo podem ser preenchidos aqui ou depois, na tabela.`
     : `${new Set(l.map(c => c.codigo)).size} analito(s), ${l.length} linha(s) com todos os níveis · lote(s) atual(is): <b>${esc(lotes.join(', ') || '—')}</b>. Para vários analitos, a média e o DP do lote novo são preenchidos depois, na tabela.`) + resTxt;
 }
